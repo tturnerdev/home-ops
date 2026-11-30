@@ -257,6 +257,33 @@ spec:
         ports:
           redis:
             port: *valkeyPort
+    route:
+      # Public: cloudflared's wildcard rule for the primary domain already
+      # sends this name to envoy-external, and on the LAN it resolves
+      # straight to the gateway, so one hostname serves both. Away from home
+      # Cloudflare caps each request at 100 MB and the app uploads one asset
+      # per request (../README.md, Mobile app). Added only after the first-run
+      # admin setup, since the first sign-up becomes the administrator.
+      server:
+        annotations:
+          gethomepage.dev/enabled: "true"
+          gethomepage.dev/group: "Media"
+          gethomepage.dev/name: "Immich"
+          gethomepage.dev/icon: "immich.svg"
+          gethomepage.dev/description: "Photos and phone backup"
+          # The only route, so it is named after the release, and that name
+          # alone would select the machine-learning and Valkey pods too
+          gethomepage.dev/pod-selector: "app.kubernetes.io/name=immich,app.kubernetes.io/controller=server"
+        hostnames:
+          - "photos.${SECRET_DOMAIN}"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+            sectionName: https
+        rules:
+          - backendRefs:
+              - identifier: server
+                port: *serverPort
     persistence:
       # Immich's media location, mounted at exactly /data: the server image
       # declares VOLUME /data, and on this cluster containerd gives an image
