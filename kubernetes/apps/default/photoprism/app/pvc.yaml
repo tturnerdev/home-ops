@@ -1,39 +1,25 @@
 ---
+# Everything PhotoPrism generates: config, storage (uploads being imported,
+# the storage serial), the thumbnail cache and the sidecar files (YAML
+# metadata backups, JPEG previews of HEIC and RAW files). The originals and
+# the backups live on the NAS (helmrelease.yaml). ceph-block is named
+# explicitly: the cluster has two default storage classes. Never pruned, so
+# taking the app out of git cannot delete it (ceph-block reclaims on delete).
+#
+# 80Gi, grown in place from 50Gi (ceph-block expands online): the cache at
+# the default thumbnail settings is estimated at 30-50 GB for this library,
+# where the old instance's quality-100 cache had grown to 459 GB.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: photoprism-assets
   namespace: default
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes:
     - ReadWriteOnce
   resources:
     requests:
-      storage: 50Gi
-  storageClassName: ceph-block
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: photoprism-originals
-  namespace: default
-spec:
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 500Gi
-  storageClassName: ceph-block
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: photoprism-import
-  namespace: default
-spec:
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 100Gi
+      storage: 80Gi
   storageClassName: ceph-block

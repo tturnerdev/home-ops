@@ -151,7 +151,6 @@
         'kubernetes/apps/default/mealie/**',
         'kubernetes/apps/default/n8n/**',
         'kubernetes/apps/default/paperless-ngx/**',
-        'kubernetes/apps/default/photoprism/**',
         'kubernetes/apps/default/podinfo/**',
         'kubernetes/apps/default/shlink/**',
         'kubernetes/apps/default/shlink-web-client/**',
@@ -406,6 +405,17 @@
         'ghcr.io/timvanonckelen/famlin',
       ],
       // List A (PRs) like any app outside list B; this rule only makes it explicit and keeps it so if the folder ever joins list B. Famlin is pre-1.0 and migrates its database one way at every start (an older image refuses to run against a newer schema), so a bad release cannot be undone by reverting the PR, only by restoring a backup. Run a Famlin backup before merging (kubernetes/apps/default/famlin/README.md).
+      automerge: false,
+    },
+    {
+      description: 'PhotoPrism - PRs only, backup before merging',
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
+        'docker.io/photoprism/photoprism',
+      ],
+      // List A (PRs) since it left list B; this rule only makes it explicit and keeps it so if the folder ever joins list B again. Releases are date tags (YYMMDD), so each one is a major update. A release migrates the index database one way at its first start, and PhotoPrism's PostgreSQL support is experimental (its schema may still change without migrations), so a bad release cannot be undone by reverting the PR, only by restoring a backup. Before merging, read the release notes (including any advice to run a complete rescan), take an index backup with `photoprism backup -i -f` in the pod and check that the last CNPG backup succeeded (kubernetes/apps/default/photoprism/README.md).
       automerge: false,
     },
   ],

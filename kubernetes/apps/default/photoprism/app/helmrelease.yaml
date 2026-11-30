@@ -11,90 +11,241 @@ spec:
     kind: OCIRepository
     name: app-template
   maxHistory: 3
+  # Longer than the startup probe's 30 minutes, so Helm never gives up on a
+  # release while its pod is still migrating the index database
+  timeout: 35m
   install:
     createNamespace: true
     remediation:
       retries: 3
   upgrade:
     cleanupOnFail: true
+    # No automatic rollback. A release migrates the index database one way at
+    # its first start, and PhotoPrism's PostgreSQL schema is experimental (it
+    # may still change without migrations), so a rollback could only interrupt
+    # a migration or start an older image against a newer schema. A failed
+    # upgrade stays failed (and alerts) until it is fixed by hand.
     remediation:
-      retries: 3
+      retries: 0
   uninstall:
     keepHistory: false
   values:
     controllers:
       photoprism:
-        # initContainers:
-        #   init-db:
-        #     image:
-        #       repository: ghcr.io/onedr0p/postgres-init
-        #       tag: 16.2
-        #       pullPolicy: IfNotPresent
-        #     envFrom:
-        #       - secretRef:
-        #           name: photoprism-secret
+        # RWO volume: the old pod has to let go before the new one mounts it
+        strategy: Recreate
+        initContainers:
+          # Creates the photoprism role and database on the shared CNPG
+          # cluster, or re-applies the role's password (DB_PASSWORD) when they
+          # exist. An existing database is never dropped or altered. The
+          # image's own postgres-init script cannot choose a locale provider,
+          # so this runs its psql with a script: the ICU locale "und" sorts
+          # names and titles the way MariaDB does, as PhotoPrism's docs
+          # recommend. Bare $VARS are shell variables (Flux only substitutes
+          # ${...}); \getenv keeps the password out of the process list, and
+          # format() quotes the names (%I) and the password (%L).
+          init-db:
+            image:
+              repository: ghcr.io/home-operations/postgres-init
+              tag: 17.6
+              pullPolicy: IfNotPresent
+            command: ["/bin/sh", "-ec"]
+            args:
+              - |
+                export PGHOST="$INIT_POSTGRES_HOST" PGUSER="$INIT_POSTGRES_SUPER_USER"
+                export PGPASSWORD="$INIT_POSTGRES_SUPER_PASS" PGDATABASE=postgres
+                test -n "$INIT_POSTGRES_PASS" || { echo "INIT_POSTGRES_PASS is empty" >&2; exit 1; }
+                until pg_isready -q; do
+                  echo "waiting for $PGHOST"; sleep 3
+                done
+                psql -X -v ON_ERROR_STOP=1 <<'SQL'
+                \getenv role INIT_POSTGRES_USER
+                \getenv pass INIT_POSTGRES_PASS
+                \getenv db INIT_POSTGRES_DBNAME
+                SELECT format('CREATE ROLE %I WITH LOGIN NOSUPERUSER PASSWORD %L', :'role', :'pass')
+                  WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'role') \gexec
+                SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L', :'role', :'pass') \gexec
+                SELECT format('CREATE DATABASE %I WITH OWNER %I TEMPLATE template0 ENCODING %L LOCALE_PROVIDER icu ICU_LOCALE %L',
+                    :'db', :'role', 'UTF8', 'und')
+                  WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'db') \gexec
+                SQL
+            env:
+              INIT_POSTGRES_PASS:
+                valueFrom:
+                  secretKeyRef:
+                    name: photoprism-db-secret
+                    key: DB_PASSWORD
+            envFrom:
+              # INIT_POSTGRES_HOST, _USER, _DBNAME and the CNPG superuser
+              # (externalsecret.yaml)
+              - secretRef:
+                  name: photoprism-init-secret
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
         containers:
           app:
+            # Date-tagged releases (YYMMDD), so each one is a major update:
+            # Renovate opens a PR and never merges it on its own. Back up
+            # before merging (../README.md).
             image:
               repository: docker.io/photoprism/photoprism
-              tag: latest@sha256:9409cf8e5a6ebcbe3170d14537556cbc20997aaa307096d6eeedbfc5eeef6719
+              tag: 261029@sha256:9409cf8e5a6ebcbe3170d14537556cbc20997aaa307096d6eeedbfc5eeef6719
               pullPolicy: IfNotPresent
+            # Skip the image's s6 /init entrypoint, which needs root, and run
+            # the server directly as uid 568, as PhotoPrism's own Helm chart
+            # does. PHOTOPRISM_UID/GID/UMASK and PHOTOPRISM_INIT have no effect
+            # this way, and nothing chowns the volumes.
+            command: ["/opt/photoprism/bin/photoprism"]
+            args: ["start"]
             env:
+              # Also the zone of the schedules below: PHOTOPRISM_DEFAULT_TIMEZONE
+              # is unset, so they run in the process's local zone, set from TZ
               TZ: "America/Los_Angeles"
-              HOME: /photoprism
+              PHOTOPRISM_SITE_URL: "https://prism.${SECRET_DOMAIN}/"
+              # Envoy terminates TLS. Its pods connect from the pod network, so
+              # their X-Forwarded-For is trusted for client addresses (login
+              # rate limits, audit log).
+              PHOTOPRISM_DISABLE_TLS: "true"
+              PHOTOPRISM_TRUSTED_PROXY: "10.42.0.0/16"
               PHOTOPRISM_PUBLIC: "false"
-              # PHOTOPRISM_UID: "568"
-              # PHOTOPRISM_GID: "568"
-              # PHOTOPRISM_UMASK: "0022"
-              # Database
-              # PHOTOPRISM_DATABASE_DRIVER: postgres
-              # PHOTOPRISM_DATABASE_SERVER: "postgres-rw.database.svc.cluster.local:5432"
-              # PHOTOPRISM_DATABASE_NAME: photoprism
-              # PHOTOPRISM_DATABASE_USER:
-              #   valueFrom:
-              #     secretKeyRef:
-              #       name: photoprism-secret
-              #       key: POSTGRES_USER
-              # PHOTOPRISM_DATABASE_PASSWORD:
-              #   valueFrom:
-              #     secretKeyRef:
-              #       name: photoprism-secret
-              #       key: POSTGRES_PASSWORD
-              # Admin credentials
+              # The MCP endpoint for AI agents is on by default since 261029
+              PHOTOPRISM_DISABLE_MCP: "true"
               PHOTOPRISM_ADMIN_USER: admin
               PHOTOPRISM_ADMIN_PASSWORD:
                 valueFrom:
                   secretKeyRef:
                     name: photoprism-secret
                     key: PHOTOPRISM_ADMIN_PASSWORD
-              # Paths
+              # Index database, created by init-db. PostgreSQL support is
+              # experimental in this release (../README.md).
+              PHOTOPRISM_DATABASE_DRIVER: postgres
+              PHOTOPRISM_DATABASE_SERVER: "postgres-rw.database.svc.cluster.local:5432"
+              PHOTOPRISM_DATABASE_NAME: photoprism
+              PHOTOPRISM_DATABASE_USER: photoprism
+              PHOTOPRISM_DATABASE_PASSWORD:
+                valueFrom:
+                  secretKeyRef:
+                    name: photoprism-db-secret
+                    key: DB_PASSWORD
+              # Paths, see persistence below
               PHOTOPRISM_STORAGE_PATH: /assets/storage
-              PHOTOPRISM_SIDECAR_PATH: /assets/sidecar
               PHOTOPRISM_CONFIG_PATH: /assets/config
               PHOTOPRISM_CACHE_PATH: /assets/cache
+              PHOTOPRISM_SIDECAR_PATH: /assets/sidecar
               PHOTOPRISM_ORIGINALS_PATH: /photoprism/originals
               PHOTOPRISM_IMPORT_PATH: /photoprism/import
               PHOTOPRISM_TEMP_PATH: /photoprism/temp
-              PHOTOPRISM_BACKUP_PATH: /assets/backup
+              # Used only if the directory exists and is writable when the
+              # config loads; otherwise PhotoPrism silently falls back to
+              # /assets/storage/backup. The NFS mount makes sure it exists.
+              # (The image's default, /photoprism/storage/backups, is a
+              # writable directory in the container's own filesystem, so
+              # leaving this unset would lose the backups with the pod.)
+              PHOTOPRISM_BACKUP_PATH: /photoprism/backup
+              # Daily index dump (pg_dump) and album YAML files at 01:30,
+              # keeping 7 dumps; YAML sidecars back up each picture's metadata
+              PHOTOPRISM_BACKUP_SCHEDULE: "30 1 * * *"
+              PHOTOPRISM_BACKUP_RETAIN: "7"
+              PHOTOPRISM_BACKUP_DATABASE: "true"
+              PHOTOPRISM_BACKUP_ALBUMS: "true"
+              PHOTOPRISM_SIDECAR_YAML: "true"
+              # Daily incremental index at 05:15, so files copied into the NAS
+              # share show up without a manual index; removed files are
+              # purged from the index in the same run
+              PHOTOPRISM_INDEX_SCHEDULE: "15 5 * * *"
+              # Fixed rather than half the node's CPUs
+              PHOTOPRISM_INDEX_WORKERS: "4"
+              # Thumbnails at this release's defaults, set explicitly because
+              # they decide the cache size: thumbnails up to 1920 px are
+              # pre-rendered at quality 83, larger ones (up to 7680 px) are
+              # rendered on demand and then cached. The old instance used
+              # quality 100 and pre-rendered up to 6448 px, and its cache grew
+              # to 459 GB; these defaults are estimated at 30-50 GB.
+              PHOTOPRISM_JPEG_QUALITY: "83"
+              PHOTOPRISM_THUMB_SIZE: "1920"
+              PHOTOPRISM_THUMB_SIZE_UNCACHED: "7680"
+              PHOTOPRISM_THUMB_UNCACHED: "true"
+              # About 90% of the memory limit, as PhotoPrism's FAQ suggests:
+              # the Go runtime collects harder near it. libvips, ONNX Runtime,
+              # FFmpeg and ExifTool allocate outside it, hence the headroom.
+              GOMEMLIMIT: "5500MiB"
+            probes:
+              # The server only starts listening once the index database has
+              # been checked and migrated, which a release's first start can
+              # make slow on a large index (see its release notes): allow 30
+              # minutes
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/v1/status
+                    port: 2342
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 180
+              # 200 once the configuration, database connection included, is
+              # initialized, 503 before that
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /readyz
+                    port: 2342
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              # Off, as in PhotoPrism's own chart. The health endpoints only
+              # show that the HTTP listener answers, the process exits by
+              # itself on fatal errors (and is restarted), and slow answers
+              # during heavy indexing would only get a long index or a
+              # migration killed.
+              liveness:
+                enabled: false
+            securityContext:
+              allowPrivilegeEscalation: false
+              # Not tried read-only: the image keeps writable defaults in its
+              # own filesystem (/photoprism/storage, TMPDIR=/tmp), and
+              # PhotoPrism's chart leaves it writable too
+              readOnlyRootFilesystem: false
+              capabilities:
+                drop: ["ALL"]
             resources:
               requests:
-                cpu: 100m
-                memory: 512Mi
+                cpu: 200m
+                memory: 1Gi
+              # Indexing spikes: libvips, ONNX Runtime/TensorFlow, FFmpeg
               limits:
-                memory: 4Gi
-            # securityContext:
-            #   allowPrivilegeEscalation: false
-            #   readOnlyRootFilesystem: false
-            #   capabilities:
-            #     drop:
-            #       - ALL
-    # defaultPodOptions:
-    #   securityContext:
-    #     runAsNonRoot: true
-    #     runAsUser: 568
-    #     runAsGroup: 568
-    #     fsGroup: 568
-    #     fsGroupChangePolicy: OnRootMismatch
+                memory: 6Gi
+    defaultPodOptions:
+      securityContext:
+        # uid/gid 568 is one of the users the image creates (500-600) and owns
+        # the NAS shares. Files the old root-run pod left on photoprism-assets
+        # need a one-time chown (../README.md).
+        runAsNonRoot: true
+        runAsUser: 568
+        runAsGroup: 568
+        fsGroup: 568
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      # Rather not on Plex's node: heavy indexing reads the originals over the
+      # node's ~1 GbE path to the NAS, the path Plex streams from, and Plex
+      # buffered when it was saturated. Preferred only, and only weighed when
+      # the pod is scheduled.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: plex
+                namespaces: ["media"]
+                topologyKey: kubernetes.io/hostname
     service:
       app:
         controller: photoprism
@@ -102,8 +253,10 @@ spec:
           http:
             port: 2342
     route:
+      # LAN and VPN only. Large uploads and downloads need nothing here: Envoy
+      # applies no request-body limit, and the gateway-wide
+      # BackendTrafficPolicy lifts its request timeout (network/envoy-gateway).
       app:
-        # Large uploads: Envoy applies no request-body limit (nginx had proxy-body-size 0).
         annotations:
           gethomepage.dev/enabled: "true"
           gethomepage.dev/group: "Media"
@@ -111,7 +264,7 @@ spec:
           gethomepage.dev/icon: "photoprism.svg"
           gethomepage.dev/description: "Photos"
         hostnames:
-          - "photos.${SECRET_DOMAIN}"
+          - "prism.${SECRET_DOMAIN}"
         parentRefs:
           - name: envoy-internal
             namespace: network
@@ -121,23 +274,50 @@ spec:
               - identifier: app
                 port: 2342
     persistence:
+      # Config, storage, thumbnail cache and sidecar files (pvc.yaml). Only
+      # the app container mounts volumes; init-db needs none.
       assets:
-        enabled: true
         existingClaim: photoprism-assets
-        globalMounts:
-          - path: /assets
+        advancedMounts:
+          photoprism:
+            app:
+              - path: /assets
+      # The library on the TrueNAS NAS, read-write: uploads are imported into
+      # it, and deleting a picture permanently in PhotoPrism removes its
+      # files. Owned by uid/gid 568; NFS ignores fsGroup.
       originals:
-        enabled: true
-        existingClaim: photoprism-originals
-        globalMounts:
-          - path: /photoprism/originals
+        type: nfs
+        server: "${SECRET_NFS_IP}"
+        path: /mnt/storage/media/photoprism
+        advancedMounts:
+          photoprism:
+            app:
+              - path: /photoprism/originals
+      # PhotoPrism's scheduled backups (PHOTOPRISM_BACKUP_PATH), on the NAS
+      # rather than next to what they back up. Owned by uid/gid 568.
+      backups:
+        type: nfs
+        server: "${SECRET_NFS_IP}"
+        path: /mnt/storage/backups/photoprism
+        advancedMounts:
+          photoprism:
+            app:
+              - path: /photoprism/backup
+      # Nothing is imported from here (uploads go straight to originals), so
+      # the import folder stays pod-local
       import:
-        enabled: true
-        existingClaim: photoprism-import
-        globalMounts:
-          - path: /photoprism/import
-      temp:
-        enabled: true
         type: emptyDir
-        globalMounts:
-          - path: /photoprism/temp
+        sizeLimit: 10Gi
+        advancedMounts:
+          photoprism:
+            app:
+              - path: /photoprism/import
+      # Zip downloads, conversions, downloads with `photoprism dl`. Exceeding
+      # the limit evicts the pod.
+      temp:
+        type: emptyDir
+        sizeLimit: 20Gi
+        advancedMounts:
+          photoprism:
+            app:
+              - path: /photoprism/temp
