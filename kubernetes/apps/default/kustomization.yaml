@@ -34,3 +34,4 @@ resources:
   - ./shlink-web-client/ks.yaml
   - ./herdr/ks.yaml
   - ./famlin/ks.yaml
+  - ./immich/ks.yaml

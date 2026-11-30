@@ -1,0 +1,336 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: immich
+  namespace: default
+spec:
+  interval: 30m
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 3
+  # Longer than the server's 15-minute startup probe, so Helm never gives up
+  # on a release while the server is still migrating the database
+  timeout: 20m
+  install:
+    createNamespace: true
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    # No automatic rollback. Every Immich release migrates the database one
+    # way at start (and may update the VectorChord extension), and an older
+    # image refuses to run against a newer schema, so a rollback could only
+    # interrupt a migration or crash-loop. A failed upgrade stays failed (and
+    # alerts) until it is fixed by hand.
+    remediation:
+      retries: 0
+  uninstall:
+    keepHistory: false
+  values:
+    controllers:
+      server:
+        # RWO volumes (thumbs, encoded-video): the old pod has to let go
+        # before the new one mounts them
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          affinity:
+            podAntiAffinity:
+              # Preferred, not required: stay off Plex's node when there is a
+              # choice. Plex buffered when its node's ~1 GbE path to the NAS
+              # was saturated, and the first library scan reads ~500 GB of
+              # originals over NFS (the nightly checksum job re-reads the
+              # uploaded ones as well).
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  podAffinityTerm:
+                    labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: plex
+                    namespaces:
+                      - media
+                    topologyKey: kubernetes.io/hostname
+        containers:
+          app:
+            # The server and machine-learning images must stay on the same
+            # release: Renovate updates them together in one PR and never
+            # merges it on its own (.renovaterc.json5, ../README.md).
+            image:
+              repository: ghcr.io/immich-app/immich-server
+              tag: v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd
+              pullPolicy: IfNotPresent
+            env:
+              # Nightly jobs (database dump 02:00, integrity checks 03:00,
+              # library scan at midnight) run at local hours
+              TZ: America/Los_Angeles
+              # The dedicated CloudNativePG cluster (../db)
+              DB_HOSTNAME: immich-rw.database.svc.cluster.local
+              DB_PORT: "5432"
+              DB_USERNAME: immich
+              DB_DATABASE_NAME: immich
+              DB_PASSWORD:
+                valueFrom:
+                  secretKeyRef:
+                    name: immich-secret
+                    key: DB_PASSWORD
+              DB_VECTOR_EXTENSION: vectorchord
+              # Services of this release: <release>-<service identifier>
+              REDIS_HOSTNAME: immich-valkey.default.svc.cluster.local
+              REDIS_PORT: "6379"
+              IMMICH_MACHINE_LEARNING_URL: http://immich-machine-learning.default.svc.cluster.local:3003
+              # Envoy Gateway runs in the pod network. Trusting it makes
+              # Immich take the client address from X-Forwarded-For (the
+              # default trusts only link-local and unique-local addresses).
+              IMMICH_TRUSTED_PROXIES: 10.42.0.0/16
+            probes:
+              # Every start runs the database migrations before the API
+              # listens; the first one also loads the reverse-geocoding data.
+              # Allow 15 minutes.
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/server/ping
+                    port: &serverPort 2283
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 90
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/server/ping
+                    port: *serverPort
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              # Five minutes of failures before a restart, so a busy import
+              # or a database restart only takes the pod out of the Service
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/server/ping
+                    port: *serverPort
+                  periodSeconds: 30
+                  timeoutSeconds: 10
+                  failureThreshold: 10
+            # readOnlyRootFilesystem is not documented upstream (the rootless
+            # compose file only changes the user), but community deployments
+            # run v3.4.x this way with an emptyDir at /tmp (one of them as
+            # uid 568 on an NFS /data). Immich writes its data under /data
+            # and temporary files under /tmp. If an optional feature fails
+            # with "read-only file system", turn it off for that container.
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 200m
+                memory: 1Gi
+              # Thumbnail generation (libvips, RAW files) and ffmpeg spike;
+              # no CPU limit, so imports use idle cores
+              limits:
+                memory: 4Gi
+      machine-learning:
+        # RWO model cache
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              repository: ghcr.io/immich-app/immich-machine-learning
+              tag: v3.4.2@sha256:739405742a79bd7447227c553bb62ed5491aa36acf00bc667af7f9c93b6fae91
+              pullPolicy: IfNotPresent
+            env:
+              TZ: America/Los_Angeles
+              # As in the v3.4.2 docker-compose.yml (also the rootless one):
+              # the v2 model exports, opt-in since v3.3. The image already
+              # points every cache (models, Hugging Face, JIT) at /cache, so
+              # running as a non-root user needs nothing else.
+              MACHINE_LEARNING_MODEL_REVISION: v2
+            probes:
+              # Models load on the first request, not at start
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /ping
+                    port: &mlPort 3003
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 30
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /ping
+                    port: *mlPort
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /ping
+                    port: *mlPort
+                  periodSeconds: 30
+                  timeoutSeconds: 10
+                  failureThreshold: 10
+            # Writes only to /cache and /tmp (gunicorn's worker heartbeat)
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 100m
+                memory: 1Gi
+              # About 1 GiB at peak with the default CLIP model
+              limits:
+                memory: 4Gi
+      valkey:
+        containers:
+          app:
+            image:
+              repository: docker.io/valkey/valkey
+              tag: 9.2.1@sha256:169567d6288e5f08aa141847c0c3e0864a32e727682ca6f052a20567c7103ef8
+              pullPolicy: IfNotPresent
+            # Job queue only: no snapshots, no append-only file. A restart
+            # empties the queues; the "Missing" buttons under Administration
+            # > Queues put the unfinished work back.
+            args: ["--save", "", "--appendonly", "no"]
+            probes:
+              readiness: &valkeyProbe
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: &valkeyPort 6379
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              liveness: *valkeyProbe
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              # Headroom for the queues of a first import (one entry per
+              # asset per job type)
+              limits:
+                memory: 1Gi
+    defaultPodOptions:
+      securityContext:
+        # Matches the NAS share's owner (uid/gid 568); NFS ignores fsGroup,
+        # which only applies to the Ceph volumes and emptyDirs
+        runAsNonRoot: true
+        runAsUser: 568
+        runAsGroup: 568
+        fsGroup: 568
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+    service:
+      server:
+        controller: server
+        ports:
+          http:
+            port: *serverPort
+      machine-learning:
+        controller: machine-learning
+        ports:
+          http:
+            port: *mlPort
+      valkey:
+        controller: valkey
+        ports:
+          redis:
+            port: *valkeyPort
+    persistence:
+      # Immich's media location, mounted at exactly /data: the server image
+      # declares VOLUME /data, and on this cluster containerd gives an image
+      # volume that no pod mount covers exactly a throwaway directory. Uploads
+      # and the storage-template library share this mount (the template moves
+      # files by rename); profile pictures and Immich's own database dumps
+      # (backups/) land here too.
+      data:
+        type: nfs
+        server: "${SECRET_NFS_IP}"
+        path: /mnt/storage/media/immich
+        advancedMounts:
+          server:
+            app:
+              - path: /data
+      # Ceph overlays on two of the share's subfolders (pvc.yaml); the empty
+      # mountpoint directories exist on the share
+      thumbs:
+        existingClaim: immich-thumbs
+        advancedMounts:
+          server:
+            app:
+              - path: /data/thumbs
+      encoded-video:
+        existingClaim: immich-encoded-video
+        advancedMounts:
+          server:
+            app:
+              - path: /data/encoded-video
+      # External libraries, read-only: PhotoPrism's originals and the old
+      # photo archive. Immich only reads them; changes happen in PhotoPrism
+      # or on the NAS (../README.md).
+      photoprism:
+        type: nfs
+        server: "${SECRET_NFS_IP}"
+        path: /mnt/storage/media/photoprism
+        advancedMounts:
+          server:
+            app:
+              - path: /mnt/libraries/photoprism
+                readOnly: true
+      archive:
+        type: nfs
+        server: "${SECRET_NFS_IP}"
+        path: /mnt/storage/media/image/photo
+        advancedMounts:
+          server:
+            app:
+              - path: /mnt/libraries/archive
+                readOnly: true
+      ml-cache:
+        existingClaim: immich-ml-cache
+        advancedMounts:
+          machine-learning:
+            app:
+              - path: /cache
+      # The root filesystems are read-only. Exceeding a limit evicts the pod.
+      tmp:
+        type: emptyDir
+        sizeLimit: 5Gi
+        advancedMounts:
+          server:
+            app:
+              - path: /tmp
+          machine-learning:
+            app:
+              - path: /tmp
+      # Valkey's working directory. The image declares no VOLUME (checked
+      # 9.2.1), but its entrypoint warns when /data is not writable, and with
+      # persistence off nothing large is written here.
+      valkey-data:
+        type: emptyDir
+        sizeLimit: 1Gi
+        advancedMounts:
+          valkey:
+            app:
+              - path: /data

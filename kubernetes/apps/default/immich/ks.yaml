@@ -1,0 +1,86 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# Immich's own PostgreSQL: a dedicated CloudNativePG cluster in the database
+# namespace (db/cluster.yaml says why the shared one cannot be used). Like
+# every ks.yaml under apps/default, this object lands in namespace default
+# (../kustomization.yaml overrides metadata.namespace).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app immich-db
+  namespace: flux-system
+spec:
+  targetNamespace: database
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+  path: "./kubernetes/apps/default/immich/db"
+  postBuild:
+    substituteFrom:
+      - name: cluster-secrets
+        kind: Secret
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  # The bucket credentials (Secret cnpg-backups) come from the shared
+  # cluster's ObjectBucketClaim in cloudnative-pg-cluster. Deliberately not a
+  # dependency: an unhealthy shared cluster must not block this one. On a
+  # cluster rebuilt from scratch, WAL archiving retries until that Secret
+  # exists.
+  dependsOn:
+    - name: cloudnative-pg
+      namespace: database
+    - name: cloudnative-pg-plugin-barman
+      namespace: database
+    - name: rook-ceph-cluster
+      namespace: rook-ceph
+  # Ready only once PostgreSQL is, so the app below never starts against a
+  # database that is still bootstrapping. Differs from cloudnative-pg-cluster
+  # on purpose: no `failed` expression, because the Cluster reports
+  # Ready=False while initdb runs, which would fail the first reconcile and
+  # alert (a cluster that never becomes ready still fails, at the timeout);
+  # and `exists` rather than `filter().all()`, which is already true while
+  # the list holds no Ready condition at all.
+  wait: true
+  healthCheckExprs:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+  interval: 30m
+  retryInterval: 2m
+  # First rollout pulls the image and runs initdb
+  timeout: 10m
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app immich
+  namespace: flux-system
+spec:
+  targetNamespace: default
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: *app
+  path: "./kubernetes/apps/default/immich/app"
+  postBuild:
+    substituteFrom:
+      - name: cluster-secrets
+        kind: Secret
+    substitute:
+      APP: *app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  dependsOn:
+    # No namespace: same namespace as this object (default), like
+    # dario-notify's dependency on dario
+    - name: immich-db
+    - name: rook-ceph-cluster
+      namespace: rook-ceph
+  interval: 30m
+  timeout: 5m

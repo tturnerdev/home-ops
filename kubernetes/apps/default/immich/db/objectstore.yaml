@@ -1,0 +1,31 @@
+---
+# yaml-language-server: $schema=https://datreeio.github.io/CRDs-catalog/barmancloud.cnpg.io/objectstore_v1.json
+# Same bucket, endpoint and credentials as the shared cluster's
+# ObjectStore/postgres-backup (cloudnative-pg/cluster/objectstore.yaml). Each
+# cluster writes under its own server folder (its name: immich/ here), and
+# retention is applied per folder. A separate object so this app's
+# Kustomization owns everything it needs and pruning it never touches the
+# shared cluster's backup settings.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: immich-backup
+  namespace: database
+spec:
+  retentionPolicy: 30d
+  configuration:
+    # Bucket + creds from the cnpg-backups ObjectBucketClaim (Ceph RGW)
+    destinationPath: s3://cnpg-backups-3e423fc4-c680-4b68-88e6-67382d084def/
+    endpointURL: http://rook-ceph-rgw-ceph-objectstore.rook-ceph.svc:80
+    s3Credentials:
+      accessKeyId:
+        name: cnpg-backups
+        key: AWS_ACCESS_KEY_ID
+      secretAccessKey:
+        name: cnpg-backups
+        key: AWS_SECRET_ACCESS_KEY
+    data:
+      compression: bzip2
+    wal:
+      compression: bzip2
+      maxParallel: 8

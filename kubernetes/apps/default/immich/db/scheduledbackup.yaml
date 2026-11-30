@@ -1,0 +1,20 @@
+---
+# yaml-language-server: $schema=https://datreeio.github.io/CRDs-catalog/postgresql.cnpg.io/scheduledbackup_v1.json
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: immich-daily
+  namespace: database
+spec:
+  # 6-field cron (sec min hour dom mon dow): 02:30 daily in the operator's
+  # time zone (UTC), half an hour after the shared cluster's postgres-daily
+  schedule: "0 30 2 * * *"
+  # First base backup right after creation; the operator retries every 30s
+  # until the new instance is ready
+  immediate: true
+  backupOwnerReference: self
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+  cluster:
+    name: immich

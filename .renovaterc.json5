@@ -205,6 +205,29 @@
       allowedVersions: '<18',
     },
     {
+      // Immich's own CloudNativePG cluster (kubernetes/apps/default/immich/db)
+      // runs this image, tagged <postgres>-<vchord> (17.11-1.1.1). Docker
+      // versioning would take the VectorChord half for a suffix that has to
+      // stay the same: it would never offer a VectorChord update, and would
+      // offer PostgreSQL 18 (the hold above names only the standard image).
+      // Here the PostgreSQL major is a compatibility group, so only 17.x
+      // tags count (allowedVersions says so too), and versions sort by
+      // VectorChord, then the PostgreSQL minor: a VectorChord major is a
+      // major update, a PostgreSQL minor alone is a patch. PRs only: Immich
+      // updates the extension itself at its next start and supports
+      // VectorChord >=0.3,<2.0 (v3.4.2), so check its release notes first.
+      description: 'Immich database image - PostgreSQL 17 only, PRs only',
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
+        'ghcr.io/tensorchord/cloudnative-vectorchord',
+      ],
+      versioning: 'regex:^(?<compatibility>\\d+)\\.(?<build>\\d+)-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$',
+      allowedVersions: '/^17\\./',
+      automerge: false,
+    },
+    {
       // Cilium 1.20, cert-manager 1.21, Envoy Gateway 1.9 and Flux 2.9 all
       // stop at Kubernetes 1.36 (checked 2026-10-23), so 1.37 waits until
       // all four have releases that support it. kubectl moves with the
@@ -418,6 +441,25 @@
       // List A (PRs) since it left list B; this rule only makes it explicit and keeps it so if the folder ever joins list B again. Releases are date tags (YYMMDD), so each one is a major update. A release migrates the index database one way at its first start, and PhotoPrism's PostgreSQL support is experimental (its schema may still change without migrations), so a bad release cannot be undone by reverting the PR, only by restoring a backup. Before merging, read the release notes (including any advice to run a complete rescan), take an index backup with `photoprism backup -i -f` in the pod and check that the last CNPG backup succeeded (kubernetes/apps/default/photoprism/README.md).
       automerge: false,
     },
+    {
+      description: 'Immich - server and machine-learning in one PR, never merged unattended',
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
+        'ghcr.io/immich-app/immich-server',
+        'ghcr.io/immich-app/immich-machine-learning',
+      ],
+      // The two images are released together and must run the same version, so one PR moves both. List A like any app outside list B, made explicit here: every release migrates the database one way at start (and may need a newer VectorChord), so going back means restoring a backup (kubernetes/apps/default/immich/README.md).
+      groupName: 'Immich',
+      group: {
+        commitMessageTopic: '{{{groupName}}} group',
+      },
+      automerge: false,
+      prBodyNotes: [
+        'Before merging: read the Immich release notes (breaking changes, required VectorChord version) and confirm that last night\'s database dump is in `/data/backups` (kubernetes/apps/default/immich/README.md, Upgrades).',
+      ],
+    },
   ],
   customManagers: [
     {
@@ -436,14 +478,17 @@
     },
     {
       // The CloudNativePG Cluster names its image in imageName, which no
-      // built-in manager reads.
+      // built-in manager reads. Immich's cluster pins a digest after the tag,
+      // which is captured (and updated) separately; the shared cluster's
+      // plain tag matches as before.
       description: 'Process CloudNativePG cluster images',
       customType: 'regex',
       managerFilePatterns: [
         '/(^|/)kubernetes/apps/database/cloudnative-pg/.+\\.ya?ml$/',
+        '/(^|/)kubernetes/apps/default/immich/db/.+\\.ya?ml$/',
       ],
       matchStrings: [
-        'imageName: (?<depName>[^:\\s]+):(?<currentValue>\\S+)',
+        'imageName: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?',
       ],
       datasourceTemplate: 'docker',
     },

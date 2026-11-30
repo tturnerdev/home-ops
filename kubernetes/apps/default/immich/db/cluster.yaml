@@ -1,0 +1,89 @@
+---
+# yaml-language-server: $schema=https://datreeio.github.io/CRDs-catalog/postgresql.cnpg.io/cluster_v1.json
+# Immich's database. Not on the shared `postgres` cluster, for two reasons:
+# - Immich needs the VectorChord extension (vchord, plus pgvector), which the
+#   shared cluster's standard image does not ship;
+# - vchord, vector and earthdistance can only be created and updated by a
+#   superuser, and Immich runs `ALTER EXTENSION ... UPDATE` itself whenever an
+#   image bump raises their version. As a plain owner it would fail there and
+#   refuse to start, so its role is a superuser (postInitSQL below), which is
+#   acceptable on a cluster that holds nothing else.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: immich
+  namespace: database
+spec:
+  # Single instance: the photos themselves live on the NAS and this only
+  # holds metadata, restorable from Immich's nightly dumps or the
+  # object-store backups below. ceph-block volumes are not tied to a node, so
+  # the instance can come back on another one.
+  instances: 1
+  # With one instance there is no replica to switch over to, so the
+  # operator's PodDisruptionBudget would block every drain of its node (Talos
+  # upgrades included). Without it a drain evicts the pod and the operator
+  # recreates it on another node with the same volume: a minute or two of
+  # downtime for Immich instead of a stuck upgrade. CloudNativePG's docs
+  # recommend this for single-instance clusters.
+  enablePDB: false
+  # CloudNativePG operand image with VectorChord 1.1.1 and pgvector 0.8.6
+  # built in. PostgreSQL 17 like the shared cluster; the tag is
+  # <postgres>-<vchord>. Renovate only offers 17.x tags for it
+  # (.renovaterc.json5).
+  imageName: ghcr.io/tensorchord/cloudnative-vectorchord:17.11-1.1.1@sha256:bb7eb8442f76b1e74911f28585019a77022911f8cfa2ddcfb166ea6af85abd09
+  storage:
+    # Named explicitly: the cluster has two default storage classes
+    storageClass: ceph-block
+    size: 10Gi
+  # No `postgres` password or superuser Secret: the immich role is the only
+  # login needed (`kubectl cnpg psql` still works through the pod)
+  enableSuperuserAccess: false
+  postgresql:
+    # Only vchord needs preloading; pgvector and the rest load on demand
+    shared_preload_libraries:
+      - vchord.so
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  # Same as the shared cluster. enablePodMonitor is deprecated in
+  # CloudNativePG 1.30 (it now says to create the PodMonitor by hand); move
+  # both clusters off it together.
+  monitoring:
+    enablePodMonitor: true
+    # Ref: https://github.com/cloudnative-pg/cloudnative-pg/issues/2501
+    podMonitorMetricRelabelings:
+      - { sourceLabels: ["cluster"], targetLabel: cnpg_cluster, action: replace }
+      - { regex: cluster, action: labeldrop }
+  # Object-store backups via the Barman Cloud plugin (ObjectStore/immich-backup,
+  # objectstore.yaml), exactly like the shared cluster. The server folder in
+  # the bucket defaults to the cluster name, so this writes to immich/ next to
+  # the shared cluster's postgres/.
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: immich-backup
+  bootstrap:
+    initdb:
+      database: immich
+      owner: immich
+      # kubernetes.io/basic-auth; the same password is DB_PASSWORD in
+      # ../app/secret.sops.yaml
+      secret:
+        name: immich-db-credentials
+      # Runs after CloudNativePG has created the owner role (CREATE ROLE ...
+      # LOGIN), before the database exists. See the header for why.
+      postInitSQL:
+        - ALTER ROLE immich WITH SUPERUSER;
+      # Every extension Immich uses, created up front in the immich database
+      # so a missing one fails here rather than at Immich's first start.
+      # CASCADE pulls in vector (for vchord) and cube (for earthdistance).
+      postInitApplicationSQL:
+        - CREATE EXTENSION IF NOT EXISTS vchord CASCADE;
+        - CREATE EXTENSION IF NOT EXISTS earthdistance CASCADE;
+        - CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+        - CREATE EXTENSION IF NOT EXISTS unaccent;
+        - CREATE EXTENSION IF NOT EXISTS pg_trgm;

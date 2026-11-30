@@ -1,0 +1,52 @@
+---
+# Thumbnails and previews (/data/thumbs, overlaid on the NAS share), on Ceph
+# as Immich's custom-locations guide suggests: every page of the timeline
+# reads them. ceph-block is named explicitly: the cluster has two default
+# storage classes. Never pruned, so taking the app out of git cannot delete
+# it (ceph-block reclaims on delete): regenerating means re-reading every
+# original, ~500 GB, over NFS. Holds Immich's `.immich` marker file too, so
+# an empty replacement volume stops the server from starting (../README.md).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-thumbs
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: ceph-block
+---
+# Transcoded videos (/data/encoded-video, overlaid on the NAS share): same
+# reasoning as immich-thumbs.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-encoded-video
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 60Gi
+  storageClassName: ceph-block
+---
+# Machine-learning model cache (/cache, about 0.75 GiB for the default
+# models). Disposable: the models download again on first use, so this one
+# is pruned with the app.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-ml-cache
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: ceph-block
