@@ -35,3 +35,4 @@ resources:
   - ./herdr/ks.yaml
   - ./famlin/ks.yaml
   - ./immich/ks.yaml
+  - ./agent-trust/ks.yaml

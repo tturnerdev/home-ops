@@ -1,0 +1,70 @@
+---
+# Keeps the agent credential bundles in github.com/atrelixtech/agent-trust in step with
+# 1Password. Every run clones that repo, reads the two Agents vaults (Atrelix and family)
+# with read-only service-account tokens, rebuilds any bundle whose items or grants changed,
+# and pushes bundles/ with a deploy key. An unchanged run makes one 1Password call per
+# vault and pushes nothing. A failed run exits non-zero, pushes nothing and posts to ntfy.
+# The tool is baked into the image, so the code that sees the tokens only changes when the
+# image below changes. Tokens and the deploy key are in secret.sops.yaml.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: agent-trust-sync
+spec:
+  schedule: "*/30 * * * *"
+  timeZone: America/Los_Angeles
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      # No retry inside a run: the next scheduled run is the retry.
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          imagePullSecrets:
+            - name: ghcr-pull
+          securityContext:
+            # 65534 is the image's own user; op refuses to run under a uid with no passwd entry.
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: sync
+              image: ghcr.io/atrelixtech/agent-trust:2026.12.01-373d7ec@sha256:4d729e3733190837402e369db10e196120486be2a1fbbae356e8db526d8ac117
+              envFrom:
+                - secretRef:
+                    name: agent-trust-sync # AGENT_TRUST_TOKEN_WORK, AGENT_TRUST_TOKEN_FAMILY, AGENT_TRUST_DEPLOY_KEY
+              env:
+                # Same ntfy topic the dario alerts use. Optional, so the job still runs without it.
+                - name: NTFY_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: dario-notify-ntfy
+                      key: NTFY_URL
+                      optional: true
+                - name: TZ
+                  value: America/Los_Angeles
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            # The clone, the deploy key and op's files live here, in memory, for the length of a run.
+            - name: tmp
+              emptyDir:
+                medium: Memory
+                sizeLimit: 64Mi
