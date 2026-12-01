@@ -21,7 +21,8 @@ spec:
   storageClassName: ceph-block
 ---
 # Transcoded videos (/data/encoded-video, overlaid on the NAS share): same
-# reasoning as immich-thumbs.
+# reasoning as immich-thumbs. 100Gi, grown in place from 60Gi: the first scan
+# of the external libraries alone wrote 55 GB of transcodes (2026-12-01).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -33,7 +34,7 @@ spec:
     - ReadWriteOnce
   resources:
     requests:
-      storage: 60Gi
+      storage: 100Gi
   storageClassName: ceph-block
 ---
 # Machine-learning model cache (/cache, about 0.75 GiB for the default
