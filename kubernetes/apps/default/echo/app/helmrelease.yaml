@@ -81,8 +81,11 @@ spec:
       app:
         hostnames:
           - "{{ .Release.Name }}.${SECRET_DOMAIN}"
+        # LAN/VPN only: it echoes request headers back to the caller, so it
+        # stays off the internet (envoy-external is what external-dns
+        # publishes to Cloudflare)
         parentRefs:
-          - name: envoy-external
+          - name: envoy-internal
             namespace: network
             sectionName: https
         rules:
