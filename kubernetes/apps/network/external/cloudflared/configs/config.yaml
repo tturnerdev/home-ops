@@ -7,13 +7,13 @@ originRequest:
   originServerName: "external.${SECRET_DOMAIN}"
 
 ingress:
-  - hostname: "${SECRET_DOMAIN}"
+  # The bare domain (and www) is the static landing page on GitHub Pages,
+  # not the tunnel: see ../dnsendpoint-landing.yaml.
+  - hostname: "*.${SECRET_DOMAIN}"
     # envoy-external's https listener (HTTPRoutes with parentRef sectionName
     # https). Its http listener only carries the 301 redirect, so the origin
     # must be https.
     service: &svc https://envoy-external.network.svc.cluster.local:443
-  - hostname: "*.${SECRET_DOMAIN}"
-    service: *svc
   - hostname: "sign.${SECRET_DOMAIN_2}"
     service: *svc
   - hostname: "automate.${SECRET_DOMAIN_2}"

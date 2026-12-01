@@ -1,0 +1,25 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/externaldns.k8s.io/dnsendpoint_v1alpha1.json
+# The bare domain and www serve the static landing page from GitHub Pages
+# (repo tturnerdev/turner.haus), not through the tunnel. DNS only, not
+# proxied: GitHub issues and serves the HTTPS certificate itself, redirects
+# www to the bare domain, and the page stays up when home is down. Cloudflare
+# flattens the CNAME at the apex. The Cloudflare WAF rules do not apply to it.
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: landing-page
+spec:
+  endpoints:
+    - dnsName: "${SECRET_DOMAIN}"
+      recordType: CNAME
+      targets: ["tturnerdev.github.io"]
+      providerSpecific:
+        - name: external-dns.alpha.kubernetes.io/cloudflare-proxied
+          value: "false"
+    - dnsName: "www.${SECRET_DOMAIN}"
+      recordType: CNAME
+      targets: ["tturnerdev.github.io"]
+      providerSpecific:
+        - name: external-dns.alpha.kubernetes.io/cloudflare-proxied
+          value: "false"
