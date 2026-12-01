@@ -43,6 +43,14 @@ spec:
       # routes (A records to a LAN address) are never considered.
       - --gateway-name=envoy-external
       - --gateway-namespace=network
+      # The defaults (A, AAAA, CNAME) plus TXT, so DNSEndpoint TXT entries
+      # are published too (the GitHub Pages verification record in
+      # cloudflared/dnsendpoint-landing.yaml). Only TXT records external-dns
+      # owns (k8s.* registry) are ever changed.
+      - --managed-record-types=A
+      - --managed-record-types=AAAA
+      - --managed-record-types=CNAME
+      - --managed-record-types=TXT
     policy: sync
     sources: ["crd", "gateway-httproute"]
     txtPrefix: k8s.
