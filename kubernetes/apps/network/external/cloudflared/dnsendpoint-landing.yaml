@@ -23,3 +23,10 @@ spec:
       providerSpecific:
         - name: external-dns.alpha.kubernetes.io/cloudflare-proxied
           value: "false"
+    # GitHub Pages domain verification for the tturnerdev account (Settings >
+    # Pages > Verified domains): once verified, no other GitHub account can
+    # publish a Pages site on this domain or its subdomains. Keep it while
+    # the site exists.
+    - dnsName: "_github-pages-challenge-tturnerdev.${SECRET_DOMAIN}"
+      recordType: TXT
+      targets: ["b9d4e338b4e6b10584d24fd5737a78"]
