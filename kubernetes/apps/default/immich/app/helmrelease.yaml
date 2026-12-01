@@ -137,10 +137,13 @@ spec:
               requests:
                 cpu: 200m
                 memory: 1Gi
-              # Thumbnail generation (libvips, RAW files) and ffmpeg spike;
-              # no CPU limit, so imports use idle cores
+              # Thumbnail generation (libvips, RAW files), exiftool and ffmpeg
+              # run in this pod at the job concurrencies set in the admin UI;
+              # the first scan of ~70k library files went past 4Gi and was
+              # OOM-killed (2026-11-30). No CPU limit, so imports use idle
+              # cores.
               limits:
-                memory: 4Gi
+                memory: 8Gi
       machine-learning:
         # RWO model cache
         strategy: Recreate
