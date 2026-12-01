@@ -131,13 +131,18 @@ spec:
           http:
             port: 8080
     route:
-      # Public: the short links themselves.
-      # Public DNS: a manual proxied record in that zone ->
+      # Public: the short links themselves. bc.<domain> carries the links
+      # printed on business cards (QR codes, NFC chips); it is its own domain
+      # inside Shlink, so those links can move to another service later
+      # without touching the general ones. Printed cards cannot change:
+      # never drop or rename that hostname.
+      # Public DNS: one manual proxied record per hostname in that zone ->
       # <tunnel-id>.cfargotunnel.com (external-dns only manages the primary
       # domain), plus the matching hostname rule in the cloudflared config.
       app:
         hostnames:
           - "${SECRET_DOMAIN_3}"
+          - "bc.${SECRET_DOMAIN_3}"
         parentRefs:
           - name: envoy-external
             namespace: network

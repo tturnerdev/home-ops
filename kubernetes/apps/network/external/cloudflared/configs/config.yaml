@@ -36,4 +36,8 @@ ingress:
   # Short links (Shlink) on the third domain, served at its apex
   - hostname: "${SECRET_DOMAIN_3}"
     service: *svc
+  # Business-card links (Shlink too): printed on cards, so this hostname is
+  # permanent
+  - hostname: "bc.${SECRET_DOMAIN_3}"
+    service: *svc
   - service: http_status:404
