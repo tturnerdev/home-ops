@@ -63,7 +63,7 @@ spec:
             # never merges them. Back up before bumping (see ../README.md).
             image:
               repository: ghcr.io/timvanonckelen/famlin
-              tag: 0.10.0@sha256:6eb02a0d39545a8617d1513d1903636c949142c145364c24d148b1063281c571
+              tag: 0.12.0@sha256:aef310b4f302a3db9ede1fd94cbfb35dccf820e2d1eebe0f4576578155197df0
               pullPolicy: IfNotPresent
             env:
               # Scheduled backups run at a local hour
