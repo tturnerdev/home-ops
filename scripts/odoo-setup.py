@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Financial reporting for the Odoo Community instance (kubernetes/apps/default/odoo).
+"""Module and accounting setup for the Odoo Community instance (kubernetes/apps/default/odoo).
 
-Community ships no financial statements. The OCA modules that the pod's
-init-addons container unpacks supply the ledgers; this script installs them and
-builds the three statements on top of MIS Builder. It talks to the running
-server as the admin user, over the routes the web client uses.
+Community ships no financial statements, no bank reconciliation screen, no
+statement import and no dark mode. The OCA modules that the pod's init-addons
+container unpacks supply them; this script installs them and builds the three
+statements on top of MIS Builder. It talks to the running server as the admin
+user, over the routes the web client uses.
 
-  ODOO_PW=... odoo-reports.py <base_url> setup [--install] [--force]
-  ODOO_PW=... odoo-reports.py <base_url> check [--out DIR] [--date YYYY-MM-DD]
+  ODOO_PW=... odoo-setup.py <base_url> setup [--install] [--force]
+  ODOO_PW=... odoo-setup.py <base_url> check [--out DIR] [--date YYYY-MM-DD]
 
 setup is safe to re-run; it only adds what is missing:
   1. (--install) the modules in MODULES, with whatever they depend on.
@@ -22,11 +23,12 @@ setup is safe to re-run; it only adds what is missing:
      report of each.
   6. Menu entries under Invoicing > Reporting > Statement Reports that open
      those three reports directly.
-  --force rewrites the three templates, discarding edits made to them in Odoo.
+  --force rewrites the styles and the three templates, discarding edits made to
+  them in Odoo.
 
-check renders every report as PDF, XLSX and HTML through the report routes and
-fails if one does not come back as that kind of file. Run it after bumping the
-Odoo image or an OCA pin.
+check fails if a module in MODULES is not installed, or if any report does not
+come back as a PDF, XLSX and HTML file from the report routes. Run it after
+bumping the Odoo image or an OCA pin.
 
 Environment: ODOO_PW (required), ODOO_DB (default odoo), ODOO_LOGIN (default admin).
 """
@@ -43,10 +45,18 @@ import urllib.parse
 import urllib.request
 
 MODULES = [
+    # reporting
     "account_financial_report",  # GL, trial balance, open items, aged balance, journal ledger, tax report
     "mis_builder",               # report builder behind the three statements
     "partner_statement",         # customer/vendor statements
     "account_tax_balance",       # tax balances per tax
+    # banking
+    "account_reconcile_oca",                    # the bank reconciliation screen
+    "account_statement_import_ofx",             # statement files: OFX / QFX
+    "account_statement_import_sheet_file",      # ... CSV, through a column mapping
+    "account_statement_import_sheet_file_xlsx",  # ... and XLSX
+    # interface
+    "web_dark_mode",             # Dark Mode switch in the user menu
 ]
 
 PL_TYPES = ("income", "income_other", "expense", "expense_other", "expense_depreciation", "expense_direct_cost")
@@ -137,13 +147,17 @@ STYLES = {
     "base": {"name": "Statements: default", "dp_inherit": False, "dp": 2, "hide_empty_inherit": False, "hide_empty": True},
     "section": {"name": "Statements: section", "font_weight_inherit": False, "font_weight": "bold"},
     "line": {"name": "Statements: line", "indent_level_inherit": False, "indent_level": 1},
+    # No text color here: it has to follow the theme (web_dark_mode).
     "account": {"name": "Statements: account detail", "indent_level_inherit": False, "indent_level": 2,
-                "color_inherit": False, "color": "#5f6368"},
+                "font_size_inherit": False, "font_size": "small", "color_inherit": True, "color": False},
+    # A band always carries its own text color, or dark mode puts light text on it.
     "total": {"name": "Statements: total", "font_weight_inherit": False, "font_weight": "bold",
               "background_color_inherit": False, "background_color": "#F1F3F4",
+              "color_inherit": False, "color": "#1F2328",
               "hide_empty_inherit": False, "hide_empty": False},
     "header": {"name": "Statements: heading", "font_weight_inherit": False, "font_weight": "bold",
                "background_color_inherit": False, "background_color": "#DADCE0",
+               "color_inherit": False, "color": "#1F2328",
                "hide_empty_inherit": False, "hide_empty": False},
 }
 
@@ -357,7 +371,7 @@ def setup(o, args):
     grant_accounting_features(o)
     single_unaffected_earnings_account(o)
     build_date_ranges(o)
-    styles = {key: o.get_or_create("mis.report.style", [("name", "=", vals["name"])], vals)[0]
+    styles = {key: o.get_or_create("mis.report.style", [("name", "=", vals["name"])], vals, update=args.force)[0]
               for key, vals in STYLES.items()}
     for name, kpis, periods, compare, sequence in STATEMENTS:
         template = build_template(o, name, kpis, styles, args.force)
@@ -393,9 +407,13 @@ def fetch(o, results, out_dir, name, action, kind):
 
 
 def check(o, args):
+    rows = o("ir.module.module", "search_read", [("name", "in", MODULES)], fields=["name", "state"])
+    state = {r["name"]: r["state"] for r in rows}
+    not_installed = ["%s (%s)" % (m, state.get(m, "not on the addons path")) for m in MODULES if state.get(m) != "installed"]
+    print("%d of %d modules installed" % (len(MODULES) - len(not_installed), len(MODULES)))
     as_of = datetime.date.fromisoformat(args.date) if args.date else datetime.date.today()
     first, last = as_of.replace(month=1, day=1).isoformat(), as_of.replace(month=12, day=31).isoformat()
-    out_dir = args.out or tempfile.mkdtemp(prefix="odoo-reports-")
+    out_dir = args.out or tempfile.mkdtemp(prefix="odoo-check-")
     os.makedirs(out_dir, exist_ok=True)
     # An admin's first print on a new database opens the "configure your document
     # layout" dialog instead of the report; this is how the client skips it after.
@@ -440,7 +458,9 @@ def check(o, args):
                                                  row.get("bytes", "-"), row.get("error", "")))
     bad = sum(1 for row in results if not row["ok"])
     print("%d of %d renderings ok; files in %s" % (len(results) - bad, len(results), out_dir))
-    if bad:
+    if not_installed:
+        print("not installed: " + ", ".join(not_installed))
+    if bad or not_installed:
         raise SystemExit(1)
 
 
@@ -448,10 +468,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("base_url", help="for example https://odoo.example.com")
     sub = parser.add_subparsers(dest="command", required=True)
-    p_setup = sub.add_parser("setup", help="install and configure the reports")
+    p_setup = sub.add_parser("setup", help="install the modules and configure the reports")
     p_setup.add_argument("--install", action="store_true", help="update the Apps list and install the modules first")
-    p_setup.add_argument("--force", action="store_true", help="rewrite the three statement templates")
-    p_check = sub.add_parser("check", help="render every report as PDF, XLSX and HTML")
+    p_setup.add_argument("--force", action="store_true", help="rewrite the statement styles and templates")
+    p_check = sub.add_parser("check", help="verify the modules are installed and every report renders")
     p_check.add_argument("--out", help="directory for the downloaded files (default: a new temporary one)")
     p_check.add_argument("--date", help="as-of date, YYYY-MM-DD (default: today)")
     args = parser.parse_args()

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Runs odoo-reports.py against this cluster's Odoo (kubernetes/apps/default/odoo)
+# Runs odoo-setup.py against this cluster's Odoo (kubernetes/apps/default/odoo)
 # as its admin user. What it sets up and why: the script's header and the
-# "Financial reports" section of the odoo README.
+# "OCA modules" section of the odoo README.
 #
-#   odoo-reports.sh setup [--install] [--force]
-#   odoo-reports.sh check [--out DIR] [--date YYYY-MM-DD]
+#   odoo-setup.sh setup [--install] [--force]
+#   odoo-setup.sh check [--out DIR] [--date YYYY-MM-DD]
 #
 # ODOO_PW overrides the password, for when the admin's has been changed in Odoo
 # (the one in SOPS is only read on the boot that creates the database).
@@ -34,4 +34,4 @@ fi
 export ODOO_PW
 
 # -B: no __pycache__ next to the script
-exec python3 -B "$(dirname "${0}")/odoo-reports.py" "${ODOO_URL}" "${@}"
+exec python3 -B "$(dirname "${0}")/odoo-setup.py" "${ODOO_URL}" "${@}"

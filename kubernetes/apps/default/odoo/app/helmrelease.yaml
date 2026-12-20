@@ -117,11 +117,12 @@ spec:
               # The official library/odoo dated tags ARE the nightly builds:
               # odoo/docker 19.0/Dockerfile fetches
               # nightly.odoo.com/19.0/nightly/deb/odoo_19.0.<ODOO_RELEASE>_all.deb.
-              # 19.0-20260817 == the 2026-08-17 nightly of the 19.0 series and is
-              # the newest published. Stable fallback: "18.0-20260817".
-              # There is no master/20.0 image.
+              # 19.0-20261215 == the 2026-12-15 nightly of the 19.0 series.
+              # 20.0 images exist, but this instance stays on 19 until the OCA
+              # modules below are published for 20.0 - see the README, "Image".
+              # A new dated tag needs `odoo -u all` afterwards (same section).
               repository: docker.io/library/odoo
-              tag: "19.0-20260817@sha256:f99ffac95cb39a0924622ea4118481c95651d9c84187e5b30a21c2cc4419c7dd"
+              tag: "19.0-20261215@sha256:0b0bac1f55c6d36fbad228601eba490ba7ac819d8e08eb8c25221675ebc10de7"
               pullPolicy: IfNotPresent
             # command: on purpose — this replaces /entrypoint.sh, whose wait-for-psql
             # is redundant here (init-db-role already gated on pg_isready).
@@ -161,8 +162,9 @@ spec:
                 memory: 2Gi
           # Unpacks the OCA modules pinned in OCA_ADDONS into /mnt/extra-addons,
           # which the image's stock odoo.conf already has as its addons_path.
-          # Community has no financial statements of its own (account_reports is
-          # Enterprise); these modules supply them - see the odoo README.
+          # Community has no financial statements, no bank reconciliation screen,
+          # no statement import and no dark mode (all Enterprise); these modules
+          # supply them - see the odoo README, "OCA modules".
           #
           # Fetched at pod start instead of baked into an image: a pin is one
           # line here, and the pod needs GitHub only when it is first created
@@ -214,13 +216,19 @@ spec:
             env:
               # <OCA repository> <commit on its 19.0 branch> <module> [<module> ...]
               # Only the modules named are unpacked. On the path is not installed:
-              # mis_builder_budget and mis_builder_cash_flow are there to install
-              # from Apps when wanted; date_range_account installs itself.
+              # scripts/odoo-setup.py lists what this database has installed.
+              # Available to install from Apps: mis_builder_budget,
+              # mis_builder_cash_flow, account_statement_import_sheet_file_xls.
+              # Installing themselves once their dependencies are in:
+              # date_range_account, account_statement_import_file_reconcile_oca.
               OCA_ADDONS: |
                 account-financial-reporting 7b2a3220b31a615316fedd647c29c1eb8f2a13ee account_financial_report account_tax_balance mis_builder_cash_flow partner_statement
                 mis-builder e8e7e927c2c5553cf10a60129293cc6b9a7c5fc8 mis_builder mis_builder_budget
                 reporting-engine 8f62a3d52835a88cdb0256660dcd916a7662fe99 report_xlsx report_xlsx_helper
                 server-ux 25dd9618a3c36ffd06cfc1f84ffd43e97bec7249 date_range date_range_account
+                account-reconcile 3878aff3c54b6a8777dcb9cd0d1b6f77e3d1283d account_reconcile_oca account_statement_base
+                bank-statement-import 07eb94658742a824069db3d6490f88197fede5a4 account_statement_import_base account_statement_import_file account_statement_import_file_reconcile_oca account_statement_import_ofx account_statement_import_sheet_file account_statement_import_sheet_file_xls account_statement_import_sheet_file_xlsx
+                web c2ff721b1bf63f9bbfd26758d135653f116ef072 web_dark_mode
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true

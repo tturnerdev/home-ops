@@ -1,25 +1,48 @@
 # Odoo Community
 
 Odoo 19 Community at `https://odoo.${SECRET_DOMAIN}` (internal ingress only).
-Test instance.
+Test instance, with OCA modules for reporting, banking and dark mode.
 
 ## Image
 
-`docker.io/library/odoo:19.0-20260817@sha256:f99ffac9…`
+`docker.io/library/odoo:19.0-20261215@sha256:0b0bac1f…`
 
 The official `library/odoo` dated tags **are** the nightly builds — `odoo/docker`'s
 `19.0/Dockerfile` installs
 `nightly.odoo.com/19.0/nightly/deb/odoo_19.0.${ODOO_RELEASE}_all.deb`. So
-`19.0-20260817` is the 2026-08-17 nightly of the 19.0 series, which was the newest
-published image at deploy time. There is no `master`/20.0 image; the true master
-stream (`19.5a1`) would need a custom build with no upgrade path.
+`19.0-20261215` is the 2026-12-15 nightly of the 19.0 series.
 
-Stable fallback, a one-line swap: `"18.0-20260817"` — but see the PGDATABASE note
-below first.
+**Why 19 and not 20.** Odoo 20.0 has images, but this instance depends on OCA modules
+(see *OCA modules*) and, as of 2026-12-20, their `20.0` branches do not have
+`account_financial_report` (General Ledger, Trial Balance, aged balances),
+`account_reconcile_oca` (bank reconciliation), `partner_statement` or
+`account_statement_import_sheet_file`. There is also no built-in way to move a
+Community database across a major version. Re-check with:
+
+```sh
+for r in account-financial-reporting:account_financial_report account-reconcile:account_reconcile_oca; do
+  gh api "repos/OCA/${r%%:*}/contents/${r##*:}?ref=20.0" >/dev/null 2>&1 \
+    && echo "${r##*:}: on 20.0" || echo "${r##*:}: not on 20.0 yet"
+done
+```
 
 **Renovate is disabled for this image** (`.renovaterc.json5`). The nightly stream
-carries schema changes and Odoo does not auto-migrate; a bump needs
-`odoo -u all --stop-after-init` after a backup.
+carries schema and data changes and Odoo does not apply them by itself. To move to a
+newer `19.0` dated tag:
+
+1. Back up: `pg_dump -Fc odoo` from the CNPG primary.
+2. Set the tag and the digest of its multi-arch index, and let Flux roll the pod.
+3. Upgrade the database, then check:
+
+   ```sh
+   kubectl exec deploy/odoo -c app -- odoo -d odoo -u all --stop-after-init --no-http
+   task odoo:check
+   ```
+
+   The upgrade runs beside the live server (about 30 seconds here; `/web/health` stays
+   200 and the server reloads its registry when it finishes). uid 100 / gid 101 and
+   `/etc/odoo/odoo.conf` were unchanged between the August and December builds, but
+   see *Known issues* before assuming that of a later one.
 
 ## Bootstrap
 
@@ -140,20 +163,23 @@ Then, in Settings → Technical → System Parameters:
 | `web.base.url.freeze` | `True` |
 | `report.url` | `http://localhost:8069` |
 
-## Financial reports
+## OCA modules
 
-Community has no financial statements: Invoicing > Reporting holds only Invoice
-Analysis, and the Statement, Partner and Tax folders are empty (`account_reports`
-is Enterprise). OCA modules fill the gap:
+Community leaves out what an accounting evaluation needs first: financial statements,
+a bank reconciliation screen, statement import and dark mode are all Enterprise. OCA
+modules fill those gaps.
 
-| Report | Where (Invoicing > Reporting) | From |
+| What | Where | From |
 | --- | --- | --- |
-| Balance Sheet, Profit & Loss, Cash Flow Statement | Statement Reports | `mis_builder` + templates created by `task odoo:reports` |
-| General Ledger, Journal Ledger, Trial Balance, Open Items, Aged Partner Balance, VAT Report | OCA accounting reports | `account_financial_report` |
-| Taxes Balance | Taxes Balance | `account_tax_balance` |
+| Balance Sheet, Profit & Loss, Cash Flow Statement | Invoicing > Reporting > Statement Reports | `mis_builder` + templates created by `task odoo:setup` |
+| General Ledger, Journal Ledger, Trial Balance, Open Items, Aged Partner Balance, VAT Report | Invoicing > Reporting > OCA accounting reports | `account_financial_report` |
+| Taxes Balance | Invoicing > Reporting > Taxes Balance | `account_tax_balance` |
 | Customer / vendor statements | a contact's Action menu, once enabled in Invoicing > Configuration > Settings | `partner_statement` |
+| Bank reconciliation | Invoicing dashboard > bank journal > **Reconcile N Items** | `account_reconcile_oca` |
+| Statement import (OFX/QFX, CSV, XLSX) | Invoicing dashboard > bank journal > **Import (OCA)** | `account_statement_import_ofx`, `_sheet_file`, `_sheet_file_xlsx` |
+| Dark mode | user menu (top right) > **Dark Mode** | `web_dark_mode` |
 
-Each has an on-screen view with drill-down, PDF and XLSX.
+The reports each have an on-screen view with drill-down, PDF and XLSX.
 
 ### Delivery
 
@@ -168,23 +194,26 @@ modules named are unpacked, and being on the path is not being installed.
 - **The pod needs GitHub only when it is created.** `.pins` holds a hash of the list,
   so a restart on the same node skips the download. A commit or module that does not
   exist fails the init container, and Odoo never starts without its modules.
-- **No Python packages are needed** by anything on the list. The image cannot
-  `pip install` (PEP 668); a module that needs one means building an image from
-  `containers/` instead, which is also the right move before relying on this for real
-  books.
-- On the path but not installed: `mis_builder_budget` (budget columns) and
+- **No Python packages are needed** by anything on the list (`ofxparse`, `chardet`,
+  `openpyxl` and `xlrd` ship in the image). The image cannot `pip install` (PEP 668);
+  a module that needs more means building an image from `containers/` instead, which
+  is also the right move before relying on this for real books.
+- On the path but not installed: `mis_builder_budget` (budget columns),
   `mis_builder_cash_flow` (a cash *forecast*: open receivables and payables by due
-  date). Install them from Apps when wanted. `date_range_account` installs itself.
+  date) and `account_statement_import_sheet_file_xls` (legacy `.xls`). Install them
+  from Apps when wanted. `date_range_account` and
+  `account_statement_import_file_reconcile_oca` install themselves.
 
-### Setup: `task odoo:reports`
+### Setup: `task odoo:setup`
 
-`task odoo:reports -- --install` on a database that does not have the modules yet;
-plain `task odoo:reports` afterwards. Safe to re-run: it adds what is missing and
-leaves the rest alone (`-- --force` rewrites the three statement templates). It is
-needed again only if the database is re-created. What it does, and why each step
-exists (all found the hard way on 2026-12-20):
+`task odoo:setup -- --install` on a database that does not have the modules yet (or
+after adding one to `MODULES` in `scripts/odoo-setup.py`); plain `task odoo:setup`
+afterwards. Safe to re-run: it adds what is missing and leaves the rest alone
+(`-- --force` rewrites the statement styles and templates). It is needed again only
+if the database is re-created. What it does, and why each step exists (all found the
+hard way on 2026-12-20):
 
-1. Installs the four modules in the table.
+1. Installs the modules in the table.
 2. Gives the admin user **Show Full Accounting Features**. In Community the Invoicing
    Administrator role does not include it, and without it Journal Entries, the Chart
    of Accounts and every report menu are hidden. Other users need it too: Settings >
@@ -205,13 +234,16 @@ exists (all found the hard way on 2026-12-20):
    context: without it the MIS widget fails with "Invalid ids list" on Odoo 19
    (OCA/mis-builder#809).
 
+The statement styles set a text color wherever they set a background. A band with
+only a background is unreadable in dark mode, where the theme turns the text light.
+
 The Cash Flow Statement is the indirect method by account type (changes in current
 assets and liabilities are operating, fixed and non-current assets investing,
 non-current liabilities and equity financing). It always reconciles to the movement
 on the bank and cash accounts; how meaningful the split is depends on accounts having
 the right type.
 
-Using them:
+### Using the reports
 
 - Statements open on today's date; the Base date field above the table moves every
   column.
@@ -222,21 +254,52 @@ Using them:
 - Known upstream bug: Trial Balance grouped by analytic account raises a `KeyError`
   (OCA/account-financial-reporting#1585).
 
+### Banking
+
+- **A statement file is matched to its journal by account number.** OFX/QFX files name
+  the account, so the bank journal needs that number first (Invoicing > Configuration >
+  Journals > Bank > Account Number); otherwise the import stops with "Could not find
+  any bank account with number …". Importing the same file twice is refused.
+- **CSV and XLSX need a column mapping** (Invoicing > Configuration > Statement Sheet
+  Mappings), chosen in the import dialog or set as the journal's default. Set **Header
+  lines skip count to 1** for a file whose first row is the header: CSV tolerates 0,
+  XLSX then reads the header as a transaction ("time data 'Date' does not match
+  format").
+- **Reconcile N Items** opens the statement lines on the left and the entry being
+  built on the right: pick open invoices or bills under *Reconcile*, an account under
+  *Manual operation*, or a reconciliation model button (Bank Fees, Internal
+  Transfers), then **Reconcile**. Matching a line to an invoice marks the invoice
+  paid.
+- Bank feeds (`account_statement_import_online`) are not installed: its providers on
+  19.0 are European (GoCardless, Ponto, Qonto) plus PayPal and Stripe; Plaid is an
+  open pull request.
+
+### Dark mode
+
+Per user, stored on the server: the switch is in the user menu, and My Preferences
+has "Device Dependent Dark Mode" to follow the browser instead.
+
 ### Changing the pins
 
 1. Back up: `pg_dump -Fc odoo` from the CNPG primary.
 2. Edit the SHA (and module names) in `OCA_ADDONS`. Never pin `reporting-engine`
    between `db1422a` and `d2682bc` (`report_xlsx` 19.0.1.0.3 broke XLSX export).
-3. After the rollout, upgrade what changed, then check every report still renders:
+3. After the rollout, upgrade what changed, then check that every module is installed
+   and every report still renders:
 
    ```sh
    kubectl exec deploy/odoo -c app -- odoo -d odoo -u account_financial_report,mis_builder --stop-after-init --no-http
-   task odoo:reports-check
+   task odoo:check
    ```
 
 To add a module, name it on its repository's line together with every OCA module it
-depends on, roll out, then install it from Apps (Update Apps List first, in developer
-mode). To remove one, uninstall it in Odoo **before** taking it off the list.
+depends on, add it to `MODULES` in `scripts/odoo-setup.py`, roll out, then
+`task odoo:setup -- --install`. To remove one, uninstall it in Odoo **before** taking
+it off the list.
+
+Rehearse anything bigger than a pin bump on a copy of the database first; the
+browser, not the API, is what finds the problems (every trap above passed its API
+test).
 
 ## Probes
 
