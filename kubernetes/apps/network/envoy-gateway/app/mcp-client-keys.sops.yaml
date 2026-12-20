@@ -1,0 +1,30 @@
+# Client keys for the gateway auth in front of every MCP server (mcp.yaml):
+# one entry per client device, client id -> key. Clients send
+# "Authorization: Bearer <key>"; Envoy forwards the id to the server as
+# x-mcp-client. Delete an entry to revoke that device alone. Envoy Gateway
+# picks up changes to this Secret without a restart.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mcp-client-keys
+type: Opaque
+stringData:
+  claude-code-wsl: ENC[AES256_GCM,data:lzmqBjvIRD++GuF5zVWQlvtmBxWfMj/wjExFd5TUPOIDUadw2pDDvDrfMA==,iv:1VxuK39E3hgHPVoxRus5aSj19j28MqF0HXGryHfa9uM=,tag:OYLRoSn/5h6ZVUVA0oMDSw==,type:str]
+  claude-desktop-windows: ENC[AES256_GCM,data:a4ueQzLqm562zsGtWa49SUQ2mVY704vrWjvSelm6w5SRASuRoYD8ByNAHQ==,iv:tz958LxIhGUehC2wlci3r9pmzNNzsp/+J9Elc7PoL3A=,tag:ennxR/rUu9rKudmzE9x/GA==,type:str]
+  claude-desktop-macos: ENC[AES256_GCM,data:InOPsSSpNHsjTUjW5Vp9ylNbdoGCuz505FOsCW4MU0j02dy3Stk+OMoAug==,iv:hkZMPsf3deCmIXTuPNK/6uFNxotZJUdL6hU0o8yAols=,tag:SwGj2kyt6sNE7TIKg+rYMw==,type:str]
+sops:
+  age:
+    - enc: |
+        -----BEGIN AGE ENCRYPTED FILE-----
+        YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBXMUhIVTArM0tmK3dNWFBk
+        SkcyalE4cjN2MVRaaC9tUlVTRGI5c0YzdHk0CkZpS0Z1eEtuUmRtZmYwcy9jNnN4
+        YjVQTGhveHFxdndPdlVmTExyZUc1L0kKLS0tIEtVdFZGWEFjRjF3WFJTdlo1ZkVn
+        cm1YbjU2eHpOWFpvWldxd0RKcXdua2cK2m6V2+cdFaeMkUfolIU3OyPGyW/2Px9F
+        GxFfOmMT1+G74sA9nOEQTQyKLNypWh6Te9iWsOiE9/jCoga3TmgC4g==
+        -----END AGE ENCRYPTED FILE-----
+      recipient: age10n5er0p64d5w7vqtj2shx82muqlcc7zmdx2yl70zn3l4ts8ah9zqf2s4ld
+  encrypted_regex: ^(data|stringData)$
+  lastmodified: "2026-12-20T04:07:10Z"
+  mac: ENC[AES256_GCM,data:sWvhD9UXCA7FJ+mhYgvKy/0Zaq/1fViqOAyQbL49aB/dW+aBmRBXQD4Qm9eJObIo8Ez4tCdMEfzlipEahFmzHVrIdFpgP4YbP2U/f7nC3dc9I9c0Alci4W6HMu3E/1nQQCqdsPtmahs2DIaZ63958sqBV8gukBqO4Zv47FwxiEs=,iv:DK9vAgnxnCmz+uDOhIv9XMU/u01vhgx+7E+gCexTz5o=,tag:MZC9kB3fnrM+2pSnENXiBA==,type:str]
+  mac_only_encrypted: true
+  version: 3.13.3

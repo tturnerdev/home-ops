@@ -1,0 +1,30 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+# Gateway auth for every MCP server (kubernetes/apps/mcp): each request on the
+# https-mcp listener needs a client key from mcp-client-keys, one per client
+# device, so one can be revoked alone. Clients send it as
+# "Authorization: Bearer <key>"; Envoy strips the "Bearer " prefix before the
+# lookup. sanitize drops the key before the backend, which gets the client's
+# name in x-mcp-client instead (set by Envoy, never taken from the client).
+# A server that wants a credential of its own gets it from a
+# credentialInjection HTTPRouteFilter on its route, which runs after this
+# check, so clients never hold server tokens.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: mcp
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: envoy-internal
+      sectionName: https-mcp
+  apiKeyAuth:
+    credentialRefs:
+      - group: ""
+        kind: Secret
+        name: mcp-client-keys
+    extractFrom:
+      - headers: ["Authorization"]
+    sanitize: true
+    forwardClientIDHeader: x-mcp-client

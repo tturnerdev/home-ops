@@ -141,6 +141,26 @@ spec:
           - kind: Secret
             name: "${SECRET_DOMAIN_2/./-}-production-tls"
             namespace: cert-manager
+    # MCP servers (kubernetes/apps/mcp): their own listener so that the
+    # SecurityPolicy in mcp.yaml (a client key on every request) covers every
+    # route on it and nothing else. Only routes from the mcp namespace attach.
+    # The hostname is more specific than https's, so Envoy picks this listener
+    # by SNI for <app>.mcp.<domain>, which needs its own wildcard certificate.
+    - name: https-mcp
+      protocol: HTTPS
+      port: 443
+      hostname: "*.mcp.${SECRET_DOMAIN}"
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: mcp
+      tls:
+        certificateRefs:
+          - kind: Secret
+            name: "mcp-${SECRET_DOMAIN/./-}-production-tls"
+            namespace: cert-manager
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.envoyproxy.io/backendtrafficpolicy_v1alpha1.json
 apiVersion: gateway.envoyproxy.io/v1alpha1

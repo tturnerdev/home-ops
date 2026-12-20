@@ -27,3 +27,19 @@ spec:
     kind: ClusterIssuer
   commonName: "${SECRET_DOMAIN_2}"
   dnsNames: ["${SECRET_DOMAIN_2}", "*.${SECRET_DOMAIN_2}"]
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/cert-manager.io/certificate_v1.json
+# MCP servers' wildcard (kubernetes/apps/mcp), served by envoy-internal's
+# https-mcp listener. A wildcard covers one label only, so *.<domain> does not
+# cover <app>.mcp.<domain>.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: "mcp-${SECRET_DOMAIN/./-}-production"
+spec:
+  secretName: "mcp-${SECRET_DOMAIN/./-}-production-tls"
+  issuerRef:
+    name: letsencrypt-production
+    kind: ClusterIssuer
+  commonName: "*.mcp.${SECRET_DOMAIN}"
+  dnsNames: ["*.mcp.${SECRET_DOMAIN}"]

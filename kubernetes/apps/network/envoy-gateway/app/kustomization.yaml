@@ -6,5 +6,7 @@ resources:
   - ./envoy.yaml
   # - ./grafanadashboard.yaml
   - ./helmrelease.yaml
+  - ./mcp.yaml
+  - ./mcp-client-keys.sops.yaml
   # - ./observability.yaml
   - ./ocirepository.yaml
