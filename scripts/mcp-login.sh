@@ -8,7 +8,12 @@ set -Eeuo pipefail
 # for the pod, then runs the pod's $LOGIN_COMMAND in it on this terminal. The
 # Job is deleted on exit.
 #
-#   mcp-login.sh [app]    default: amazon
+#   mcp-login.sh [app] [NAME=value ...]    app defaults to amazon
+#
+# NAME=value pairs are set in the sign-in command's environment, for the
+# service's own settings: for amazon, AMAZON_ACCOUNT=<name> signs in another
+# Amazon account by that name, and AMAZON_DOMAIN=<site> another Amazon site.
+# Secrets never go here: type them at the prompts.
 
 source "$(dirname "${0}")/lib/common.sh"
 
@@ -30,8 +35,17 @@ function not_ready() {
 }
 
 function main() {
-    local app="${1:-amazon}" pod="" deadline
+    local app="${1:-amazon}" pod="" deadline arg
+    local -a settings=()
     [[ "${app}" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || log error "Not an app name" app="${app}"
+    shift || true
+    for arg in "$@"; do
+        [[ "${arg}" =~ ^[A-Z][A-Z0-9_]*=[A-Za-z0-9._@:/+-]+$ ]] \
+            || log error "Settings for the sign-in must be NAME=value (letters, digits, ._@:/+-)" setting="${arg%%=*}"
+        [[ ! "${arg%%=*}" =~ (PASSWORD|SECRET|TOKEN|OTP|KEY) ]] \
+            || log error "Type secrets at the sign-in prompts instead of passing them" setting="${arg%%=*}"
+        settings+=("${arg}")
+    done
     [[ -t 0 && -t 1 ]] || log error "The sign-in prompts need a terminal; run this from an interactive shell"
     kubectl --namespace "${NAMESPACE}" get cronjob "${app}-login" >/dev/null \
         || log error "No sign-in CronJob for this app" cronjob="${NAMESPACE}/${app}-login"
@@ -55,7 +69,8 @@ function main() {
     log info "The prompts below are ${app}'s own sign-in; nothing you type is stored, only the session it saves"
     # Expanded inside the pod: each login image names its own command
     # shellcheck disable=SC2016
-    if kubectl --namespace "${NAMESPACE}" exec -it "${pod}" --container app -- sh -c 'exec $LOGIN_COMMAND'; then
+    if kubectl --namespace "${NAMESPACE}" exec -it "${pod}" --container app -- \
+        env "${settings[@]}" sh -c 'exec $LOGIN_COMMAND'; then
         log info "Signed in; the server uses the saved session from its next call" app="${app}"
     else
         log error "The sign-in did not finish; run the task again" app="${app}"

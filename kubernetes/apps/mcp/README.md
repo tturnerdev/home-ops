@@ -155,3 +155,15 @@ the pod gives up by itself after 30 minutes.
 
 Amazon sessions lapse. The tools then say the account is signed out and
 suggest `amazon-orders login`; here that means running the task again.
+
+Another Amazon account (each with its own sign-in) gets a name of its own:
+
+```sh
+task mcp:login -- AMAZON_ACCOUNT=<name>
+```
+
+Its session goes to `accounts/<name>/` on the volume, `check_session` lists
+it, and every tool then takes `account: <name>` (the default account needs
+none). `AMAZON_DOMAIN=<site>` signs in another Amazon site the same way.
+Amazon Business accounts are not supported upstream (consumer accounts
+only).
