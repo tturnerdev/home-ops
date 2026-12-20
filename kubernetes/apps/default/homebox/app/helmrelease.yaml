@@ -37,13 +37,19 @@ spec:
                   name: homebox-initdb
         containers:
           homebox:
-            # nightly (upstream main) pinned by digest: the label template system
-            # (sysadminsmedia/homebox#1161, merged 2026-10-31) is not in a tagged
-            # release yet. Renovate's list-B rule rolls the digest; go back to a
-            # release tag once one ships it.
+            # nightly (upstream main) pinned by digest for the label template
+            # system (sysadminsmedia/homebox#1161, merged 2026-10-31), which no
+            # tagged release ships yet (latest is v0.27.1). Pinned build: upstream
+            # commit 1c4bda3 (2026-12-17), published 2026-12-20. Renovate is
+            # disabled for this image ("Homebox nightly - manual, backup-gated
+            # upgrades only" in .renovaterc.json5): bumps are manual and
+            # backup-gated. Take a pg_dump and rehearse the new image against a
+            # restored copy first, because each bump is a Recreate rollout with
+            # one-way goose migrations and goose refuses to start on a backdated
+            # one. Go back to a release tag once one ships #1161.
             image:
               repository: ghcr.io/sysadminsmedia/homebox
-              tag: nightly-rootless@sha256:aa24ef2500cedf24b77bf2dc430ad96cd049e9a9d14992220d35a0e629e61a8b
+              tag: nightly-rootless@sha256:8cb1a98b39740a35492e4cce67cb4054ec38e7ec00ea1132d2f0d45f383f901b
               # pullPolicy: IfNotPresent
             env:
               TZ: America/Los_Angeles
