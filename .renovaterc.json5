@@ -314,6 +314,29 @@
       ignoreTests: true,
     },
     {
+      // jq tags its releases 'jq-1.8.2' and kustomize 'kustomize/v5.8.3',
+      // which the mise manager's default version pattern cannot read, so
+      // neither tool was offered an update until these two rules.
+      description: 'Read jq release tags',
+      matchManagers: [
+        'mise',
+      ],
+      matchDepNames: [
+        'aqua:jqlang/jq',
+      ],
+      extractVersion: '^jq-(?<version>.+)$',
+    },
+    {
+      description: 'Read kustomize release tags',
+      matchManagers: [
+        'mise',
+      ],
+      matchDepNames: [
+        'aqua:kubernetes-sigs/kustomize',
+      ],
+      extractVersion: '^kustomize/v(?<version>.+)$',
+    },
+    {
       matchUpdateTypes: [
         'major',
       ],
