@@ -39,7 +39,7 @@ spec:
               # ../plugin-barman/manifest.yaml (base64 in the
               # plugin-barman-cloud-* Secret there), so these CLIs are the
               # same barman that runs the plugin's own retention.
-              image: ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.15.1@sha256:2287a793a804db751edd0d07d44cd549e357677e98a800eb12e2cf7c0d53f9b0
+              image: ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
               command: ["/venv/bin/python3", "/app/backup_retention.py"]
               envFrom:
                 - secretRef:
