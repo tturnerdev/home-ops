@@ -1,0 +1,16 @@
+---
+# amazon-orders' config.yml and the saved Amazon session (cookies.json),
+# shared by the server and the sign-in pod. Not backed up: a new sign-in
+# (task mcp:login) recreates the session.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: amazon
+  namespace: mcp
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: ceph-block

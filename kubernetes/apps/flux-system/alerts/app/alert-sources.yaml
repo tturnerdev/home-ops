@@ -39,6 +39,9 @@ spec:
     - { kind: HelmRepository, name: "*", namespace: kube-system }
     - { kind: OCIRepository, name: "*", namespace: kube-system }
     - { kind: HelmChart, name: "*", namespace: kube-system }
+    - { kind: HelmRepository, name: "*", namespace: mcp }
+    - { kind: OCIRepository, name: "*", namespace: mcp }
+    - { kind: HelmChart, name: "*", namespace: mcp }
     - { kind: HelmRepository, name: "*", namespace: media }
     - { kind: OCIRepository, name: "*", namespace: media }
     - { kind: HelmChart, name: "*", namespace: media }

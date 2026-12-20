@@ -1,0 +1,16 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.envoyproxy.io/httproutefilter_v1alpha1.json
+# The server's own bearer token, set by Envoy on every request of the route
+# (helmrelease.yaml), after the gateway's client-key check has taken the
+# client's key off. The Secret's credential key holds the full header value.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: amazon-credential
+spec:
+  credentialInjection:
+    header: Authorization
+    overwrite: true
+    credential:
+      valueRef:
+        name: amazon-secret

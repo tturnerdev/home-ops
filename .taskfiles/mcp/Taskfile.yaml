@@ -1,0 +1,15 @@
+---
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+
+tasks:
+
+  login:
+    desc: Sign an MCP server in to its service from a one-off pod beside it [APP=amazon]
+    interactive: true
+    cmd: bash {{.SCRIPTS_DIR}}/mcp-login.sh {{.APP}}
+    vars:
+      APP: '{{.APP | default "amazon"}}'
+    preconditions:
+      - test -f {{.KUBECONFIG}}
+      - which kubectl

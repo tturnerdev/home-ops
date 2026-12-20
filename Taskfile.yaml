@@ -21,6 +21,7 @@ env:
 includes:
   bootstrap: .taskfiles/bootstrap
   dario: .taskfiles/dario
+  mcp: .taskfiles/mcp
   talos: .taskfiles/talos
   template: .taskfiles/template
 

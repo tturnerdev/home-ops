@@ -158,6 +158,8 @@
         'kubernetes/apps/infra/organizr/**',
         'kubernetes/apps/infra/podinfo2/**',
         'kubernetes/apps/infra/podinfo3/**',
+        // The server scrapes Amazon's website; upstream ships fixes as patch releases
+        'kubernetes/apps/mcp/amazon/**',
         'kubernetes/apps/media/audiobookshelf/**',
         'kubernetes/apps/media/overseerr/**',
         'kubernetes/apps/media/plex/**',

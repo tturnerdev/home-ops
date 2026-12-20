@@ -28,6 +28,8 @@ spec:
     - { kind: HelmRelease, name: "*", namespace: infra }
     - { kind: Kustomization, name: "*", namespace: kube-system }
     - { kind: HelmRelease, name: "*", namespace: kube-system }
+    - { kind: Kustomization, name: "*", namespace: mcp }
+    - { kind: HelmRelease, name: "*", namespace: mcp }
     - { kind: Kustomization, name: "*", namespace: media }
     - { kind: HelmRelease, name: "*", namespace: media }
     - { kind: Kustomization, name: "*", namespace: network }

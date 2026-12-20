@@ -1,0 +1,192 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: amazon
+  namespace: mcp
+spec:
+  interval: 30m
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 3
+  install:
+    createNamespace: true
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  uninstall:
+    keepHistory: false
+  values:
+    controllers:
+      amazon:
+        # amazon-orders-mcp: Amazon order history, items and transactions as
+        # MCP tools, read with the Amazon session saved on the volume. The
+        # volume is RWO, so the old pod stops before the new one starts.
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              # Upstream's image. The sign-in image (login, below) is the same
+              # release with a -login tag: bump both tags together.
+              repository: docker.io/alexdlaird/amazon-orders-mcp
+              tag: 3.0.4@sha256:cd31c865821ae83a5c36d2b418383d7b4a50fcd5a502f7e5b541854197cd0c9b
+              pullPolicy: IfNotPresent
+            # Stateless Streamable HTTP at /mcp. Off loopback the server
+            # requires its own bearer token on every request, which the
+            # gateway adds (httproutefilter.yaml); GET /health answers without
+            # it and without calling Amazon.
+            args: ["--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8000"]
+            env:
+              TZ: America/Los_Angeles
+              # Only this key, not envFrom: credential (the gateway's copy of
+              # the same token) stays out of the environment
+              AMAZON_ORDERS_MCP_TOKEN:
+                valueFrom:
+                  secretKeyRef:
+                    name: amazon-secret
+                    key: AMAZON_ORDERS_MCP_TOKEN
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health
+                    port: 8000
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health
+                    port: 8000
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                memory: 512Mi
+      login:
+        # Amazon sign-in, run by hand: task mcp:login APP=amazon creates a Job
+        # from this CronJob, waits for its pod and runs $LOGIN_COMMAND in it on
+        # a terminal. The new session lands on the shared volume, and the
+        # server uses it from its next call.
+        type: cronjob
+        cronjob:
+          # Never runs on its own; the schedule only has to be valid
+          suspend: true
+          schedule: "0 0 1 1 *"
+          concurrencyPolicy: Forbid
+          backoffLimit: 0
+          ttlSecondsAfterFinished: 300
+          successfulJobsHistory: 1
+          failedJobsHistory: 1
+        pod:
+          # The volume is RWO, so this pod can only share it on the server's
+          # node
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: amazon
+                      app.kubernetes.io/controller: amazon
+                  topologyKey: kubernetes.io/hostname
+        containers:
+          app:
+            image:
+              # Upstream's -login image carries the Chromium that amazon-orders
+              # uses to clear Amazon's JavaScript challenges at sign-in; the
+              # server never opens a browser, so its image has none. Same
+              # release as the server's tag: bump both together.
+              repository: docker.io/alexdlaird/amazon-orders-mcp
+              tag: 3.0.4-login@sha256:9fa113c3acf67848632d6359dafa1f538cb6e06f4edd51a232ea15404be90987
+              pullPolicy: IfNotPresent
+            # The pod only waits (at most 30 minutes); the task runs the
+            # sign-in in it, on a terminal
+            command: ["sleep", "1800"]
+            env:
+              TZ: America/Los_Angeles
+              LOGIN_COMMAND: amazon-orders login
+            # No read-only root filesystem: Chromium writes its profile and
+            # caches under $HOME and /tmp
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 10m
+                memory: 256Mi
+              limits:
+                memory: 2Gi
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # The images' own user (app, 1000:1000). fsGroup makes the volume
+        # writable for it; OnRootMismatch skips the recursive chown on
+        # restarts.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
+    service:
+      app:
+        controller: amazon
+        ports:
+          http:
+            port: 8000
+    route:
+      # LAN and VPN only: envoy-internal's https-mcp listener, where every
+      # request needs a client key (kubernetes/apps/mcp/README.md)
+      app:
+        hostnames: ["{{ .Release.Name }}.mcp.${SECRET_DOMAIN}"]
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+            sectionName: https-mcp
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: 8000
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: gateway.envoyproxy.io
+                  kind: HTTPRouteFilter
+                  name: amazon-credential
+    persistence:
+      # config.yml and cookies.json (pvc.yaml), at the path amazon-orders
+      # reads in both images
+      config:
+        existingClaim: amazon
+        advancedMounts:
+          amazon:
+            app:
+              - path: /home/app/.config/amazonorders
+          login:
+            app:
+              - path: /home/app/.config/amazonorders
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          amazon:
+            app:
+              - path: /tmp
