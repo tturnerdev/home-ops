@@ -1,0 +1,40 @@
+{
+  "$schema": "https://raw.githubusercontent.com/modelcontextprotocol/mcpb/main/schemas/mcpb-manifest-v0.3.schema.json",
+  "manifest_version": "0.3",
+  "name": "{{NAME}}",
+  "display_name": "{{DISPLAY_NAME}}",
+  "version": "{{VERSION}}",
+  "description": "{{DESCRIPTION}}",
+  "long_description": "Connects Claude Desktop to the {{DISPLAY_NAME}} MCP server on the home MCP gateway, which answers on the home network and over the VPN only.\n\nIt asks for this device's MCP gateway key. Every MCP server on the gateway takes the same key, so each of these extensions gets the same one.",
+  "author": {
+    "name": "home-ops"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.js"],
+      "env": {
+        "MCP_SERVER_URL": "{{SERVER_URL}}",
+        "MCP_GATEWAY_KEY": "${user_config.gateway_key}"
+      }
+    }
+  },
+  "tools_generated": true,
+  "user_config": {
+    "gateway_key": {
+      "type": "string",
+      "title": "MCP gateway key",
+      "description": "This device's MCP gateway key. Every MCP server on the gateway takes the same key.",
+      "sensitive": true,
+      "required": true
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32"],
+    "runtimes": {
+      "node": ">=20.18.1"
+    }
+  }
+}

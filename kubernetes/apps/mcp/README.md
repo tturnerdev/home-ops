@@ -59,6 +59,8 @@ only. Every server runs in the `mcp` namespace and follows the same pattern.
 7. If its sign-in is interactive, add a suspended `login` cronjob controller
    whose container sets `LOGIN_COMMAND` (see amazon); `task mcp:login
    APP=<app>` then works for it as well.
+8. For Claude Desktop, build its extension with `task mcp:mcpb APP=<app>`
+   (see [Clients](#clients)).
 
 ## Adding or revoking a client
 
@@ -80,8 +82,8 @@ restart. A key works for every MCP server.
 
 A client connects to `https://<app>.mcp.${SECRET_DOMAIN}/mcp` and sends its
 device's key as `Authorization: Bearer <key>`. One key per device serves
-every server, so keep it in one file per device and point each server entry
-at that file.
+every server: Claude Code's server entries can share one headers helper, and
+each Desktop extension asks for the same key.
 
 - **Claude Code** speaks Streamable HTTP itself. A `headersHelper` (a
   command that prints `{"Authorization": "Bearer <key>"}`) keeps the key out
@@ -96,25 +98,13 @@ at that file.
   the config.
 - **Claude Desktop** cannot add these servers as custom connectors
   (Settings → Connectors): connectors connect from Anthropic's cloud, which
-  cannot reach a LAN-only name. Desktop runs a local stdio bridge from
-  `claude_desktop_config.json` instead (`mcpServers`), which needs Node.js 20
-  or newer:
-
-  ```json
-  "amazon-orders": {
-    "command": "npx",
-    "args": ["-y", "mcp-remote@0.19.0", "https://amazon.mcp.<domain>/mcp",
-             "--transport", "http-only", "--no-oauth",
-             "--header-file", "/path/to/headers.txt"]
-  }
-  ```
-
-  `headers.txt` holds the line `Authorization: Bearer <key>`; `--no-oauth`
-  stops mcp-remote from starting an OAuth sign-in on a 401. On macOS also
-  set `"env": {"PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"}`:
-  apps started from the Finder do not get the shell's PATH, and `npx` needs
-  `node` on it. Quit Claude Desktop completely and start it again after
-  editing the file.
+  cannot reach a LAN-only name. Instead each server gets a Desktop extension
+  of its own, built from [`clients/mcpb-bridge`](../../../clients/mcpb-bridge/README.md)
+  with `task mcp:mcpb APP=<app>`. The extension runs on Desktop's built-in
+  Node.js with its dependencies inside it, so the desktop needs no Node.js,
+  and Desktop keeps the device's key encrypted. A `claude_desktop_config.json`
+  entry that runs `npx mcp-remote` still works on a desktop with Node.js 20
+  or newer installed.
 
 ## amazon
 

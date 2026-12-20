@@ -1,0 +1,3 @@
+# Built by `task mcp:mcpb`, never committed: a bundle holds the real server URL
+node_modules/
+*.mcpb

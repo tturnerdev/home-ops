@@ -13,3 +13,18 @@ tasks:
     preconditions:
       - test -f {{.KUBECONFIG}}
       - which kubectl
+
+  mcpb:
+    desc: Build a Claude Desktop extension (.mcpb) for an MCP server, written outside git [APP=required] [NAME=<APP>] [TITLE=<NAME in title case>] [OUT_DIR=~/backups/home-ops/mcp/mcpb]
+    cmd: bash {{.SCRIPTS_DIR}}/mcp-mcpb.sh {{.APP | shellQuote}} {{.BUNDLE_NAME | shellQuote}} {{.TITLE | default "" | shellQuote}}
+    vars:
+      # WSL sets NAME to the hostname, and Task takes environment variables
+      # for vars, so NAME counts only when it differs from the environment's
+      BUNDLE_NAME: '{{if and .NAME (ne .NAME (env "NAME"))}}{{.NAME}}{{end}}'
+    env:
+      OUT_DIR: '{{.OUT_DIR | default ""}}'
+    requires:
+      vars: [APP]
+    preconditions:
+      - test -f {{.SOPS_AGE_KEY_FILE}}
+      - which jq node npm npx sops unzip sha256sum
