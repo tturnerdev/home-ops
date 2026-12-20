@@ -140,6 +140,9 @@
       // window as dario.
       description: 'Auto-merge less critical apps',
       matchFileNames: [
+        // Only sign-in pods use it; a base image bump rebuilds it, and the
+        // new digest then reaches each app through its own folder's rule
+        'containers/browser-display/**',
         'kubernetes/apps/default/echo/**',
         'kubernetes/apps/default/echo-envoy/**',
         'kubernetes/apps/default/echo-internal/**',

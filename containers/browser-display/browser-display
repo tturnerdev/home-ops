@@ -1,0 +1,41 @@
+#!/bin/bash
+# browser-display: an X display (TigerVNC's Xvnc) that a person watches and
+# drives from a web browser (noVNC, served by websockify). Runs beside an app
+# container that sets the same DISPLAY and opens its windows there. Both
+# listeners take 127.0.0.1 only and the screen has no password, so only
+# `kubectl port-forward` reaches it: whoever can do that can already exec
+# into the pod.
+set -euo pipefail
+
+display="${DISPLAY:-:99}"
+geometry="${GEOMETRY:-1300x860}"
+web_port="${WEB_PORT:-6080}"
+vnc_port="${VNC_PORT:-5900}"
+
+if [[ ! "${display}" =~ ^:[0-9]+$ ]]; then
+    echo "browser-display: DISPLAY must look like :99, not '${display}'" >&2
+    exit 64
+fi
+
+# -AcceptSetDesktopSize lets the viewer ask for a different screen size
+Xvnc "${display}" \
+    -geometry "${geometry}" -depth 24 \
+    -rfbport "${vnc_port}" -localhost -SecurityTypes None \
+    -AlwaysShared -AcceptSetDesktopSize \
+    -nolisten tcp &
+xvnc=$!
+
+websockify --web /usr/share/novnc "127.0.0.1:${web_port}" "127.0.0.1:${vnc_port}" &
+web=$!
+
+stopping=0
+trap 'stopping=1; kill -TERM "${xvnc}" "${web}" 2>/dev/null || true' TERM INT
+
+# Whichever stops first takes the other, and the container, down with it. A
+# stop asked for (the pod ending) is a clean exit, not an error.
+status=0
+wait -n "${xvnc}" "${web}" || status=$?
+kill -TERM "${xvnc}" "${web}" 2>/dev/null || true
+wait || true
+((stopping)) && exit 0
+exit "${status}"
