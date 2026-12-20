@@ -253,8 +253,10 @@
       allowedVersions: '/^v\\d+\\.2\\.\\d+$/',
     },
     {
-      // talosctl, talhelper, kubectl, flux and cilium-cli stay manual: they
-      // should move with the cluster's versions, not ahead of them.
+      // talosctl, talhelper, kubectl, flux and cilium-cli are left out here:
+      // they should move with the cluster's versions, not ahead of them.
+      // Patch bumps of talosctl, kubectl and cilium-cli merge through the
+      // next two rules; everything else for these five waits for a PR.
       description: 'Auto-merge CLI tools',
       matchManagers: [
         'mise',
@@ -268,6 +270,43 @@
       ],
       matchUpdateTypes: [
         'minor',
+        'patch',
+      ],
+      automerge: true,
+      automergeType: 'branch',
+      ignoreTests: true,
+    },
+    {
+      // By default Renovate folds a waiting patch into the newer minor's
+      // update, so patches would stop arriving once a new minor came out.
+      // Keeping them apart lets the next rule merge the patches alone.
+      description: 'Separate patch from minor bumps of cluster-matched CLI tools',
+      matchManagers: [
+        'mise',
+      ],
+      matchDepNames: [
+        'aqua:siderolabs/talos',
+        'aqua:kubernetes/kubernetes/kubectl',
+        'aqua:cilium/cilium-cli',
+      ],
+      separateMinorPatch: true,
+    },
+    {
+      // Patch releases of these three stay compatible with the cluster
+      // (kubectl and talosctl stay on the cluster's minor; cilium-cli
+      // supports a wide range of Cilium versions), so they merge on their
+      // own. Minor bumps still wait for a PR, and 'Hold Kubernetes on 1.36'
+      // still caps kubectl.
+      description: 'Auto-merge patch bumps of cluster-matched CLI tools',
+      matchManagers: [
+        'mise',
+      ],
+      matchDepNames: [
+        'aqua:siderolabs/talos',
+        'aqua:kubernetes/kubernetes/kubectl',
+        'aqua:cilium/cilium-cli',
+      ],
+      matchUpdateTypes: [
         'patch',
       ],
       automerge: true,
