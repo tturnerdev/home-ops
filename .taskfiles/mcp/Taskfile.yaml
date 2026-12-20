@@ -5,7 +5,7 @@ version: '3'
 tasks:
 
   login:
-    desc: Sign an MCP server in to its service from a one-off pod beside it [APP=amazon] [-- NAME=value, e.g. AMAZON_ACCOUNT=business]
+    desc: Sign an MCP server in to its service from a one-off pod beside it [APP=amazon] [-- --browser to sign in by hand in a browser tab] [-- NAME=value, e.g. AMAZON_ACCOUNT=business]
     interactive: true
     cmd: bash {{.SCRIPTS_DIR}}/mcp-login.sh {{.APP}} {{.CLI_ARGS}}
     vars:

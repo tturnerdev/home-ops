@@ -84,8 +84,11 @@ spec:
       login:
         # Amazon sign-in, run by hand: task mcp:login APP=amazon creates a Job
         # from this CronJob, waits for its pod and runs $LOGIN_COMMAND in it on
-        # a terminal. The new session lands on the shared volume, and the
-        # server uses it from its next call.
+        # a terminal. With -- --browser it runs $BROWSER_LOGIN_COMMAND
+        # instead: Amazon's own sign-in page in a browser window on the
+        # display beside it, which the task forwards to a local browser tab
+        # for a person to sign in by hand. The new session lands on the
+        # shared volume, and the server uses it from its next call.
         type: cronjob
         cronjob:
           # Never runs on its own; the schedule only has to be valid
@@ -107,6 +110,29 @@ spec:
                       app.kubernetes.io/name: amazon
                       app.kubernetes.io/controller: amazon
                   topologyKey: kubernetes.io/hostname
+        initContainers:
+          display:
+            # The screen for --browser (containers/browser-display): an X
+            # display that a local browser tab shows through kubectl
+            # port-forward. A native sidecar, so it stops when the sign-in
+            # container does and the Job still completes.
+            image:
+              repository: ghcr.io/tturnerdev/browser-display
+              tag: latest@sha256:e22bcff0a6a4d5d70e75976941417cdd44309bd2099056146b053b432bbb717e
+              pullPolicy: IfNotPresent
+            restartPolicy: Always
+            env:
+              DISPLAY: ":99"
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 512Mi
         containers:
           app:
             image:
@@ -123,6 +149,10 @@ spec:
             env:
               TZ: America/Los_Angeles
               LOGIN_COMMAND: amazon-orders login
+              # Signs in on Amazon's own page in a visible browser window,
+              # where a person clears any challenge; it waits 5 minutes
+              BROWSER_LOGIN_COMMAND: amazon-orders login --browser
+              DISPLAY: ":99"
             # No read-only root filesystem: Chromium writes its profile and
             # caches under $HOME and /tmp
             securityContext:
@@ -190,3 +220,16 @@ spec:
           amazon:
             app:
               - path: /tmp
+          login:
+            display:
+              - path: /tmp
+      # The display's X socket as a file too, beside the abstract socket
+      # the two containers already share through the pod's network
+      x11:
+        type: emptyDir
+        advancedMounts:
+          login:
+            display:
+              - path: /tmp/.X11-unix
+            app:
+              - path: /tmp/.X11-unix

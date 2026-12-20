@@ -32,6 +32,12 @@ only. Every server runs in the `mcp` namespace and follows the same pattern.
   `mcp` accept connections from envoy-internal's proxy pods only, so nothing
   in the cluster can call a server's Service directly and skip the key check.
   Egress stays open.
+- **Sign-in pods**: a server whose sign-in needs a person runs it in a
+  one-off pod beside the server (`task mcp:login`), never in the server's
+  own pod. When the sign-in needs a browser window, the pod gets a screen
+  as a sidecar: `ghcr.io/tturnerdev/browser-display`, built from
+  `containers/browser-display`. It is shared by every server, pulled only
+  when a sign-in runs, and stops with the pod.
 - **DNS** needs no work: the UniFi external-dns instance publishes each
   route's hostname as an A record to envoy-internal, and k8s-gateway answers
   VPN clients. The Cloudflare instance only reads envoy-external's routes, so
@@ -58,7 +64,11 @@ only. Every server runs in the `mcp` namespace and follows the same pattern.
    gets PRs.
 7. If its sign-in is interactive, add a suspended `login` cronjob controller
    whose container sets `LOGIN_COMMAND` (see amazon); `task mcp:login
-   APP=<app>` then works for it as well.
+   APP=<app>` then works for it as well. If the sign-in can happen in a
+   browser window, also give that controller the `display` sidecar and set
+   `BROWSER_LOGIN_COMMAND` and `DISPLAY` on its container (amazon again; the
+   contract is in `containers/browser-display/README.md`). `task mcp:login
+   APP=<app> -- --browser` then shows the window in a browser tab here.
 8. For Claude Desktop, build its extension with `task mcp:mcpb APP=<app>`
    (see [Clients](#clients)).
 
@@ -157,3 +167,30 @@ it, and every tool then takes `account: <name>` (the default account needs
 none). `AMAZON_DOMAIN=<site>` signs in another Amazon site the same way.
 Amazon Business accounts are not supported upstream (consumer accounts
 only).
+
+#### Signing in by hand, in a browser
+
+Amazon sometimes answers a scripted sign-in with a challenge that only a
+person can clear. The terminal sign-in then stops, usually with
+`Timed out after 30 seconds waiting for Amazon to answer the sign-in page in
+the browser`. In that case, sign in on Amazon's own page instead:
+
+```sh
+task mcp:login -- --browser
+```
+
+1. The task forwards the sign-in pod's screen to <http://localhost:6080>
+   and opens it in your browser. The screen is blank at first. Under WSL,
+   Windows' browser reaches it at the same address.
+2. Press Enter in the terminal. A Chromium window opens on that screen at
+   Amazon's sign-in page (`amazon-orders login --browser`).
+3. Sign in there as you would anywhere: email, password, puzzle,
+   one-time code. To paste, put the text in the clipboard box in the
+   screen's side menu, then press Ctrl+V in the page.
+4. Once Amazon shows you signed in, the browser closes, the session is
+   saved and the task ends.
+
+amazon-orders waits 5 minutes for the sign-in to finish; run the task again
+if that runs out. `MCP_LOGIN_PORT=<port>` serves the screen on another local
+port. It works for every account: `task mcp:login -- --browser
+AMAZON_ACCOUNT=<name>`.
