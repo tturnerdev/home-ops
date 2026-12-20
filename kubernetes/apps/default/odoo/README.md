@@ -223,14 +223,16 @@ hard way on 2026-12-20):
    and with two the General Ledger and Trial Balance forms show only "can be computed
    only if selected company have only one unaffected earnings account". `999999`
    becomes a plain Equity account; the script refuses if it already has journal items.
-4. Creates **date ranges** (fiscal years, quarters, months from the previous fiscal
+4. Sets **Bank Feeds to "Import (OCA)"** on bank journals that have none. Only then
+   does a journal's dashboard card offer the import; otherwise it shows "Bank Setup".
+5. Creates **date ranges** (fiscal years, quarters, months from the previous fiscal
    year on; a daily job adds more) for the period picker in every report form.
-5. Creates the **three statements** as MIS Builder templates. OCA's ready-made ones
+6. Creates the **three statements** as MIS Builder templates. OCA's ready-made ones
    (`mis_template_financial_report`) are not ported to 19.0 yet
    (OCA/account-financial-reporting#1485), so these are built on Odoo's account types
    and follow whatever the chart of accounts contains. Edit them under Invoicing >
    Configuration > MIS Reporting.
-6. Adds the **Statement Reports menu entries**. Their actions carry `active_id` in the
+7. Adds the **Statement Reports menu entries**. Their actions carry `active_id` in the
    context: without it the MIS widget fails with "Invalid ids list" on Odoo 19
    (OCA/mis-builder#809).
 
@@ -265,7 +267,8 @@ the right type.
   lines skip count to 1** for a file whose first row is the header: CSV tolerates 0,
   XLSX then reads the header as a transaction ("time data 'Date' does not match
   format").
-- **Reconcile N Items** opens the statement lines on the left and the entry being
+- **Reconcile N Items** appears on the journal card once it has statement lines that
+  are not reconciled. It opens the statement lines on the left and the entry being
   built on the right: pick open invoices or bills under *Reconcile*, an account under
   *Manual operation*, or a reconciliation model button (Bank Fees, Internal
   Transfers), then **Reconcile**. Matching a line to an invoice marks the invoice
@@ -300,6 +303,44 @@ it off the list.
 Rehearse anything bigger than a pin bump on a copy of the database first; the
 browser, not the API, is what finds the problems (every trap above passed its API
 test).
+
+## Agent access
+
+AI agents and scripts use a dedicated internal user, `claude-agent` (same groups as
+`admin`, plus Show Full Accounting Features), so what they do is attributed to it in
+`create_uid`/`write_uid` and in the chatter. Its credentials are in
+`agent-access.sops.yaml` next to this file, which is **not** applied to the cluster.
+
+```sh
+scripts/odoo-api.sh res.partner search_read '{"domain": [["customer_rank", ">", 0]], "fields": ["name"], "limit": 5}'
+scripts/odoo-api.sh account.move create '{"vals_list": [{"move_type": "out_invoice", "partner_id": 7,
+  "invoice_line_ids": [[0, 0, {"name": "Consulting", "quantity": 2, "price_unit": 150}]]}]}'   # -> [id], a draft
+scripts/odoo-api.sh account.move action_post '{"ids": [42]}'
+scripts/odoo-api.sh mis.report.instance compute '{"ids": [1]}'   # Balance Sheet as rows and columns
+scripts/odoo-api.sh --doc account.move                            # its fields and callable methods
+```
+
+- This is Odoo 19's **JSON-2 API**: `POST /json/2/<model>/<method>` with
+  `Authorization: bearer <key>`, arguments by name in a JSON body, `ids` for methods
+  on records. One call is one transaction. Only public methods are callable. The
+  older `/xmlrpc` and `/jsonrpc` endpoints still answer but log a deprecation warning
+  on every call and are due to be removed.
+- **Statements as data:** `mis.report.instance` / `compute` returns the three
+  statements as a header and rows. The OCA ledgers expose no data method; for a
+  trial balance use `account.move.line` / `formatted_read_group` grouped by
+  `account_id`.
+- **PDF and XLSX need a web session**, which takes the password, not the key:
+  `/web/session/authenticate`, then `/report/pdf/…` (`scripts/odoo-setup.py` does this
+  as `admin`).
+- **Nothing stops a posted entry from being reset to draft** until a lock date is set.
+  Community has the fields on the company (`fiscalyear_lock_date`, `hard_lock_date`,
+  …) but no screen for them; the only closing tool in the menu is Invoicing >
+  Accounting > Closing > Secure Entries (hashing). Set the dates over the API
+  (`res.company` / `write`), or add OCA's `account_lock_date_update` for a wizard,
+  before trusting an agent with real books.
+- The key does not expire. To rotate: create a new key as `claude-agent`
+  (Preferences > Account Security, or `res.users.apikeys` / `generate`), update the
+  SOPS file, revoke the old one. To cut access at once, archive the user.
 
 ## Probes
 

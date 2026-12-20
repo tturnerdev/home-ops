@@ -16,12 +16,14 @@ setup is safe to re-run; it only adds what is missing:
      hides Journal Entries, the Chart of Accounts and every report menu.
   3. Exactly one "Current Year Earnings" account, which the OCA ledgers require
      (see single_unaffected_earnings_account).
-  4. Date ranges (fiscal years, quarters, months) for the report forms.
-  5. MIS Builder styles and three statement templates built on Odoo's account
+  4. Bank Feeds "Import (OCA)" on bank journals that have none, so their
+     dashboard card offers the statement import.
+  5. Date ranges (fiscal years, quarters, months) for the report forms.
+  6. MIS Builder styles and three statement templates built on Odoo's account
      types, so they follow any chart of accounts: "Profit & Loss", "Balance
      Sheet" and "Cash Flow Statement" (indirect method), with one ready-to-open
      report of each.
-  6. Menu entries under Invoicing > Reporting > Statement Reports that open
+  7. Menu entries under Invoicing > Reporting > Statement Reports that open
      those three reports directly.
   --force rewrites the styles and the three templates, discarding edits made to
   them in Odoo.
@@ -270,6 +272,23 @@ def single_unaffected_earnings_account(o):
     print("unaffected earnings account:", keep["code"], keep["name"])
 
 
+def enable_statement_import(o):
+    """Offer the statement import on bank journals.
+
+    A journal's dashboard card shows "Import (OCA)" only when its Bank Feeds
+    setting says so; a new journal has "Undefined Yet" and shows "Bank Setup".
+    """
+    field = o("account.journal", "fields_get", ["bank_statements_source"], attributes=["selection"])
+    choices = [value for value, _label in field.get("bank_statements_source", {}).get("selection", [])]
+    if "file_import_oca" not in choices:
+        print("statement import module not installed; bank journals left alone")
+        return
+    ids = o("account.journal", "search", [("type", "=", "bank"), ("bank_statements_source", "=", "undefined")])
+    if ids:
+        o("account.journal", "write", ids, {"bank_statements_source": "file_import_oca"})
+    print("bank journals switched to Import (OCA):", len(ids))
+
+
 def build_date_ranges(o):
     """Fiscal year, quarter and month ranges for the report forms' period picker.
 
@@ -370,6 +389,7 @@ def setup(o, args):
         install(o)
     grant_accounting_features(o)
     single_unaffected_earnings_account(o)
+    enable_statement_import(o)
     build_date_ranges(o)
     styles = {key: o.get_or_create("mis.report.style", [("name", "=", vals["name"])], vals, update=args.force)[0]
               for key, vals in STYLES.items()}

@@ -1,0 +1,31 @@
+# NOT applied to the cluster (this folder's kustomization does not list it).
+# Credentials of Odoo's `claude-agent` service user, for AI agents and scripts:
+# see "Agent access" in README.md and scripts/odoo-api.sh.
+#   ODOO_AGENT_API_KEY   bearer key for the JSON-2 API (/json/2/<model>/<method>); no expiry
+#   ODOO_AGENT_PASSWORD  only for the web session routes (PDF/XLSX report downloads)
+# Rotate: create a new key as that user in Odoo (Preferences > Account Security) or with
+# res.users.apikeys/generate, replace the value here, then revoke the old key.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: odoo-agent-access
+stringData:
+  ODOO_AGENT_LOGIN: ENC[AES256_GCM,data:KChocEMMsaMiDws2,iv:72ag+y6EGeGpW+f+KyPhKhrKlsUJQnWr8vUkUYCJA+8=,tag:RI+3Y/l50BA3toGsNRmNDA==,type:str]
+  ODOO_AGENT_API_KEY: ENC[AES256_GCM,data:TcScyssK9u1lrZOHAdfV1i0CdL0hX0Zp/SIG4CchJ99TvqzvLsFaHw==,iv:IbZXjNWoTvWreQCWY90E93pIyvVEFJjlElOGfVTXK70=,tag:SvxbAJKwt1JQfboiiCIONg==,type:str]
+  ODOO_AGENT_PASSWORD: ENC[AES256_GCM,data:tekqKqSG8l5cvQyVnsF0ij35QXDHdltDjJVSoj5Su2T6gfA3bLWuW54E0A==,iv:uoslD0Dwt53ecy8iDicLevt7YFt1FtAs9GC/H8m6/zg=,tag:JU3UGGorQGB6MBhYXjyJwA==,type:str]
+sops:
+  age:
+    - enc: |
+        -----BEGIN AGE ENCRYPTED FILE-----
+        YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSAxZ2I1ZENGVXJvdll3RGdR
+        MkJrbXN4b1dvL1pJQ3VaLzJ3cFJPcWFZNEgwCloxZzVaOG5icWZkTU9ySUVPSHhi
+        YXVMMm5DTmxCeGFMVWZqOUlTYWhwaE0KLS0tIHNVTTVlL2VYTGNrUzZDUExDQU1H
+        bnhuRkhEY0NOWnNFOGhST1dFdXp6bncK4Hi5fq7NvZGj8E4aN2slzbhgG86VivQM
+        +pPS0lwz2Z7fYodLz2m30BzrLsP30DxRQSe+pPfng/oTQgRzJwNTMQ==
+        -----END AGE ENCRYPTED FILE-----
+      recipient: age10n5er0p64d5w7vqtj2shx82muqlcc7zmdx2yl70zn3l4ts8ah9zqf2s4ld
+  encrypted_regex: ^(data|stringData)$
+  lastmodified: "2026-12-20T11:17:53Z"
+  mac: ENC[AES256_GCM,data:PlPGorDne3oowfH7gONyvC4E3aGF6r/ycz1hVd7UhSwdbtlgA5qBzFEk/aYtmhE1w2lhI7qgJAGzsiydl1BDnyEHMfv2ImMu3WfTjz+zEd47P4Rb5Yrfp7fiifQulEY5Gd5Ks7ksZ+oNzvHAtlLvldysmd6Y/iMk5y5rNP59RVA=,iv:sTs/qrQ+my2rhu7airq2p+3lWYJe2ty5odoL7MQuVtM=,tag:UF9CiVFpjfnRYYZRClUkkQ==,type:str]
+  mac_only_encrypted: true
+  version: 3.13.3
