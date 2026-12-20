@@ -20,7 +20,7 @@ TALOS_DIR = "{{config_root}}/talos"
 "pipx:makejinja" = "2.9.2"
 # Builds the Claude Desktop extensions (task mcp:mcpb); the same Node.js line
 # as Claude Desktop's built-in runtime, which runs them
-"node" = "24.24.0"
+"node" = "26.15.1"
 "aqua:budimanjojo/talhelper" = "3.1.17"
 "aqua:cilium/cilium-cli" = "0.20.3"
 "aqua:cli/cli" = "2.108.0"
