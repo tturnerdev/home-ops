@@ -1,18 +1,17 @@
 ---
 # Nightly copy of the backup bucket to nas202, so the backups outlive the
 # cluster and its Ceph (backup_copy.sh; README.md, "The copy on nas202"): a
-# mirror with deletions held back for 30 days. Suspended until the nas202
-# share ClusterBackups exists with NFS access for the three nodes; the
-# postgres-backup run alerts when this CronJob, once enabled, has not
-# succeeded for 30 hours (its pod cannot start at all if the share does not
-# mount, so its own script would never get to alert).
+# mirror with deletions held back for 30 days, written over SMB to the
+# UniFi Drive share HomeOpsClusterBackup with its own user (externalsecret.yaml),
+# so nothing is mounted on the nodes. The postgres-backup run alerts when
+# this CronJob has not succeeded for 30 hours, which also covers a pod that
+# never starts (a missing Secret, say) and so never gets to alert itself.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: pg-backup-copy
   namespace: database
 spec:
-  suspend: true
   # 05:00 Pacific, after the retention job
   schedule: "0 5 * * *"
   timeZone: America/Los_Angeles
@@ -29,7 +28,6 @@ spec:
           restartPolicy: Never
           automountServiceAccountToken: false
           securityContext:
-            # The share squashes every client user to its own owner
             runAsNonRoot: true
             runAsUser: 65534
             runAsGroup: 65534
@@ -59,6 +57,24 @@ spec:
                     secretKeyRef:
                       name: cnpg-backups
                       key: AWS_SECRET_ACCESS_KEY
+                # The nas202 share, as rclone remote "dst" over SMB.
+                # SMB_PASS is plain; the script obscures it for rclone.
+                - name: SHARE
+                  value: HomeOpsClusterBackup
+                - name: RCLONE_CONFIG_DST_TYPE
+                  value: smb
+                - name: RCLONE_CONFIG_DST_HOST
+                  value: "${SECRET_NAS202_IP}"
+                - name: RCLONE_CONFIG_DST_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: pg-backup-smb
+                      key: SMB_USER
+                - name: SMB_PASS
+                  valueFrom:
+                    secretKeyRef:
+                      name: pg-backup-smb
+                      key: SMB_PASS
                 # Days a file removed from the bucket stays on nas202
                 - name: TRASH_DAYS
                   value: "30"
@@ -86,8 +102,6 @@ spec:
                   readOnly: true
                 - name: tmp
                   mountPath: /tmp
-                - name: nas202
-                  mountPath: /nas202
           volumes:
             - name: scripts
               configMap:
@@ -96,8 +110,3 @@ spec:
               emptyDir:
                 medium: Memory
                 sizeLimit: 64Mi
-            # UniFi Drive share on nas202, NFS 4.1 (the pseudo-root path)
-            - name: nas202
-              nfs:
-                server: "${SECRET_NAS202_IP}"
-                path: /ClusterBackups

@@ -10,6 +10,8 @@ resources:
   - ./cronjob-backup.yaml
   - ./cronjob-retention.yaml
   - ./cronjob-copy.yaml
+  # Secret pg-backup-smb: the nas202 share user, from 1Password
+  - ./externalsecret.yaml
   # Secret pg-backup-ntfy (key NTFY_URL): where all three CronJobs post alerts
   - ./secret.sops.yaml
 configMapGenerator:

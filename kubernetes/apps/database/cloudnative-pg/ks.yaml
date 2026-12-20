@@ -107,7 +107,7 @@ spec:
   interval: 1h
   path: ./kubernetes/apps/database/cloudnative-pg/backup
   postBuild:
-    # SECRET_NAS202_IP for the copy's NFS volume (the scripts' ConfigMap opts out)
+    # SECRET_NAS202_IP, the copy's SMB host (the scripts' ConfigMap opts out)
     substituteFrom:
       - name: cluster-secrets
         kind: Secret

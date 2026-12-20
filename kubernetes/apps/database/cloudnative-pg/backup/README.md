@@ -11,7 +11,7 @@ outlive the 30-day window.
 | `postgres-backup` | 03:00 | `backup_gate.py --cluster postgres`: health gate, then a Backup from a standby |
 | `immich-backup` | 03:30 | `backup_gate.py --cluster immich`: one instance, so a Backup from the primary |
 | `pg-backup-retention` | 04:30 | `backup_retention.py`: keep annotations from `policy.json` |
-| `pg-backup-copy` | 05:00 | `backup_copy.sh`: mirror the bucket to nas202 (suspended until its share exists) |
+| `pg-backup-copy` | 05:00 | `backup_copy.sh`: mirror the bucket to the nas202 share `HomeOpsClusterBackup` |
 
 The times stay clear of the daylight-saving changes, which happen at 02:00:
 every job runs exactly once a night all year.
@@ -194,37 +194,39 @@ The bucket lives in the cluster's own Ceph, on the same three hosts as the
 databases, so losing the cluster would lose the backups with it. At 05:00
 `pg-backup-copy` mirrors the whole bucket (both servers' base backups, WAL,
 history files and keep annotations) with rclone into the UniFi Drive share
-`ClusterBackups` on nas202, folder `cnpg-backups/`.
+`HomeOpsClusterBackup` on nas202, folder `cnpg-backups/`. The first copy
+(2026-12-20, about 20 GB and 9,500 files) took six minutes; a night adds
+the day's WAL and base backups.
 
+- **Access.** rclone writes over SMB as the UniFi Drive user
+  `home-ops-cluster`, which can reach this share and nothing else. Its login
+  is the 1Password item `nas202-home-ops-backup` (vault Home-Ops Default),
+  synced into Secret `pg-backup-smb` by `externalsecret.yaml`. Nothing is
+  mounted on the nodes, and no other pod can reach the share. The nas202
+  address comes from `cluster-secrets` (`SECRET_NAS202_IP`).
 - **Deletions are held back.** A file the bucket no longer has, or a changed
   one, is moved to `cnpg-backups-deleted/<date>/` instead of being deleted,
   and those folders are removed after 30 days (`TRASH_DAYS`). A bad night
-  in the bucket can be undone from nas202 for that long.
-- **It refuses to empty the copy.** It stops, with an alert, when the share
-  is not mounted and writable, or when the bucket lists no base backups for
-  either server. After the sync it checks that every file the bucket held
-  when the sync started is on nas202 with the same size.
-- **Alerts.** The script alerts on every failure it sees. If the share does
-  not mount, the pod never starts and the script never runs, so
-  `postgres-backup` (`COPY_CRONJOB`) also alerts when the CronJob, once
-  unsuspended, has not succeeded for 30 hours.
+  in the bucket can be undone from nas202 for that long. The share's own
+  UniFi Drive snapshots add to that.
+- **It refuses to empty the copy.** It stops, with an alert, when it cannot
+  write to the share, or when the bucket lists no base backups for either
+  server. After the sync it checks that every file the bucket held when the
+  sync started is on nas202 with the same size (rclone's "No common hash
+  found" line there is expected: S3 and SMB share no checksum, so the check
+  compares sizes).
+- **Alerts.** The script alerts on every failure it sees. A pod that never
+  starts (a missing Secret, say) cannot, so `postgres-backup`
+  (`COPY_CRONJOB`) also alerts when this CronJob has not succeeded for 30
+  hours.
 
-**The share** is created in UniFi Drive, not here: name `ClusterBackups`,
-NFS on with the three node addresses as read/write clients, permissions
-like `PhotosBackup` (every client user squashed to the share's owner), and
-snapshots on. The CronJob mounts it as `${SECRET_NAS202_IP}:/ClusterBackups`
-(NFS 4.1 pseudo-root path; the address is in `cluster-secrets`). It ships
-suspended. Once the share exists, run it by hand (`kubectl -n database
-create job --from=cronjob/pg-backup-copy pg-backup-copy-first`), check the
-log, then set `suspend: false`.
-
-**Restoring from the copy**, with the bucket gone: serve the folder over S3
-with rclone and point an ObjectStore at it. `rclone serve s3` makes each
-top-level folder a bucket, so serving the share's root offers the bucket
-`cnpg-backups`:
+**Restoring from the copy**, with the bucket gone: put the `cnpg-backups`
+folder where rclone can serve it over S3 (a host that mounts the share, or
+a copy of the folder), and serve its parent folder. `rclone serve s3` makes
+each top-level folder a bucket, so that offers the bucket `cnpg-backups`:
 
 ```sh
-rclone serve s3 /path/to/ClusterBackups --addr :8080 --auth-key ACCESS,SECRET
+rclone serve s3 /path/to/parent-of-cnpg-backups --addr :8080 --auth-key ACCESS,SECRET
 ```
 
 Then use an ObjectStore with `destinationPath: s3://cnpg-backups/`,
