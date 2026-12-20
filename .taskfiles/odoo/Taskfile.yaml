@@ -1,0 +1,19 @@
+---
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+
+tasks:
+
+  reports:
+    desc: Set up Odoo's financial reports (statements, menus, date ranges); safe to re-run [-- --install to install the OCA modules first] [-- --force to rewrite the statement templates]
+    cmd: bash {{.SCRIPTS_DIR}}/odoo-reports.sh setup {{.CLI_ARGS}}
+    preconditions:
+      - test -f {{.SOPS_AGE_KEY_FILE}}
+      - which python3 sops
+
+  reports-check:
+    desc: Render every Odoo financial report as PDF, XLSX and HTML, e.g. after an image or OCA pin bump [-- --out DIR] [-- --date YYYY-MM-DD]
+    cmd: bash {{.SCRIPTS_DIR}}/odoo-reports.sh check {{.CLI_ARGS}}
+    preconditions:
+      - test -f {{.SOPS_AGE_KEY_FILE}}
+      - which python3 sops

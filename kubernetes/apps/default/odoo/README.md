@@ -140,6 +140,104 @@ Then, in Settings → Technical → System Parameters:
 | `web.base.url.freeze` | `True` |
 | `report.url` | `http://localhost:8069` |
 
+## Financial reports
+
+Community has no financial statements: Invoicing > Reporting holds only Invoice
+Analysis, and the Statement, Partner and Tax folders are empty (`account_reports`
+is Enterprise). OCA modules fill the gap:
+
+| Report | Where (Invoicing > Reporting) | From |
+| --- | --- | --- |
+| Balance Sheet, Profit & Loss, Cash Flow Statement | Statement Reports | `mis_builder` + templates created by `task odoo:reports` |
+| General Ledger, Journal Ledger, Trial Balance, Open Items, Aged Partner Balance, VAT Report | OCA accounting reports | `account_financial_report` |
+| Taxes Balance | Taxes Balance | `account_tax_balance` |
+| Customer / vendor statements | a contact's Action menu, once enabled in Invoicing > Configuration > Settings | `partner_statement` |
+
+Each has an on-screen view with drill-down, PDF and XLSX.
+
+### Delivery
+
+`init-addons` unpacks the modules named in its `OCA_ADDONS` list into an emptyDir at
+`/mnt/extra-addons` (the stock `odoo.conf` addons path), which the app container
+mounts read-only. One line per OCA repository: `<repo> <commit> <module>...`. Only the
+modules named are unpacked, and being on the path is not being installed.
+
+- **Pins are full commit SHAs** on the repositories' `19.0` branches. Nothing updates
+  them automatically, on purpose: new module code against a database that was not
+  upgraded breaks views.
+- **The pod needs GitHub only when it is created.** `.pins` holds a hash of the list,
+  so a restart on the same node skips the download. A commit or module that does not
+  exist fails the init container, and Odoo never starts without its modules.
+- **No Python packages are needed** by anything on the list. The image cannot
+  `pip install` (PEP 668); a module that needs one means building an image from
+  `containers/` instead, which is also the right move before relying on this for real
+  books.
+- On the path but not installed: `mis_builder_budget` (budget columns) and
+  `mis_builder_cash_flow` (a cash *forecast*: open receivables and payables by due
+  date). Install them from Apps when wanted. `date_range_account` installs itself.
+
+### Setup: `task odoo:reports`
+
+`task odoo:reports -- --install` on a database that does not have the modules yet;
+plain `task odoo:reports` afterwards. Safe to re-run: it adds what is missing and
+leaves the rest alone (`-- --force` rewrites the three statement templates). It is
+needed again only if the database is re-created. What it does, and why each step
+exists (all found the hard way on 2026-12-20):
+
+1. Installs the four modules in the table.
+2. Gives the admin user **Show Full Accounting Features**. In Community the Invoicing
+   Administrator role does not include it, and without it Journal Entries, the Chart
+   of Accounts and every report menu are hidden. Other users need it too: Settings >
+   Users, in developer mode.
+3. Leaves **one "Current Year Earnings" account**. Odoo 19's generic chart ships two
+   (`999998 Accumulated Retained Earnings`, `999999 Profit or Loss Appropriation`),
+   and with two the General Ledger and Trial Balance forms show only "can be computed
+   only if selected company have only one unaffected earnings account". `999999`
+   becomes a plain Equity account; the script refuses if it already has journal items.
+4. Creates **date ranges** (fiscal years, quarters, months from the previous fiscal
+   year on; a daily job adds more) for the period picker in every report form.
+5. Creates the **three statements** as MIS Builder templates. OCA's ready-made ones
+   (`mis_template_financial_report`) are not ported to 19.0 yet
+   (OCA/account-financial-reporting#1485), so these are built on Odoo's account types
+   and follow whatever the chart of accounts contains. Edit them under Invoicing >
+   Configuration > MIS Reporting.
+6. Adds the **Statement Reports menu entries**. Their actions carry `active_id` in the
+   context: without it the MIS widget fails with "Invalid ids list" on Odoo 19
+   (OCA/mis-builder#809).
+
+The Cash Flow Statement is the indirect method by account type (changes in current
+assets and liabilities are operating, fixed and non-current assets investing,
+non-current liabilities and equity financing). It always reconciles to the movement
+on the bank and cash accounts; how meaningful the split is depends on accounts having
+the right type.
+
+Using them:
+
+- Statements open on today's date; the Base date field above the table moves every
+  column.
+- Open Items and Aged Partner Balance need **Receivable** and/or **Payable Accounts
+  Only** ticked ("Filter accounts" is required even though its hint says otherwise).
+- An admin's first PDF on a new database opens Odoo's one-time "Configure your
+  document layout" dialog.
+- Known upstream bug: Trial Balance grouped by analytic account raises a `KeyError`
+  (OCA/account-financial-reporting#1585).
+
+### Changing the pins
+
+1. Back up: `pg_dump -Fc odoo` from the CNPG primary.
+2. Edit the SHA (and module names) in `OCA_ADDONS`. Never pin `reporting-engine`
+   between `db1422a` and `d2682bc` (`report_xlsx` 19.0.1.0.3 broke XLSX export).
+3. After the rollout, upgrade what changed, then check every report still renders:
+
+   ```sh
+   kubectl exec deploy/odoo -c app -- odoo -d odoo -u account_financial_report,mis_builder --stop-after-init --no-http
+   task odoo:reports-check
+   ```
+
+To add a module, name it on its repository's line together with every OCA module it
+depends on, roll out, then install it from Apps (Update Apps List first, in developer
+mode). To remove one, uninstall it in Odoo **before** taking it off the list.
+
 ## Probes
 
 Readiness and startup use `/web/health`; **liveness is a bare `tcpSocket` on 8069**, and
@@ -174,8 +272,6 @@ initContainer only) is already an ExternalSecret.
   images, open since 2025-10-09 against the 20250930/20251008 builds. Check it
   before debugging the manifest if installed apps don't show in the home menu.
 - odoo/docker#576 — missing PyJWT makes `l10n_be_intervat` log an ERROR. Benign.
-- The `addons paths: /mnt/extra-addons … invalid addons directory, skipped` warning
-  at startup is benign; no volume is mounted there.
 - uid 100 / gid 101 is a base-image property, not an Odoo constant (odoo:17.0 on
   jammy is uid 101). Re-check `/etc/passwd` on any tag whose base image changes, or
   `fsGroup` drift gives EACCES on `/var/lib/odoo/sessions` and a CrashLoop.

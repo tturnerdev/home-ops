@@ -159,6 +159,78 @@ spec:
                 memory: 512Mi
               limits:
                 memory: 2Gi
+          # Unpacks the OCA modules pinned in OCA_ADDONS into /mnt/extra-addons,
+          # which the image's stock odoo.conf already has as its addons_path.
+          # Community has no financial statements of its own (account_reports is
+          # Enterprise); these modules supply them - see the odoo README.
+          #
+          # Fetched at pod start instead of baked into an image: a pin is one
+          # line here, and the pod needs GitHub only when it is first created
+          # (the unpacked tree lives in an emptyDir, and .pins lets a restart on
+          # the same node skip the download). Fails closed: a commit or module
+          # that does not exist stops the pod before Odoo starts, so Odoo never
+          # runs against a database whose installed modules are missing.
+          #
+          # A pin is a full commit SHA, never a branch: OCA merges to 19.0 daily,
+          # and new module code against a database that was not upgraded (-u)
+          # breaks views. Bump by hand, like the image - see the README.
+          init-addons:
+            image: *img
+            command: ["/bin/sh", "-ec"]
+            # Bare $VAR on purpose (Flux postBuild substitutes the braced form).
+            args:
+              - |
+                dest=/mnt/extra-addons
+                want="$(printf '%s' "$OCA_ADDONS" | sha256sum | cut -d' ' -f1)"
+                if [ "$(cat "$dest/.pins" 2>/dev/null)" = "$want" ]; then
+                  echo "addons already match the pins"
+                  exit 0
+                fi
+                stage="$dest/.staging"
+                rm -rf "$stage"
+                mkdir -p "$stage/modules"
+                while read -r repo sha modules; do
+                  case "$repo" in ""|"#"*) continue ;; esac
+                  echo "fetching OCA/$repo@$sha"
+                  curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 10 --max-time 180 \
+                    -o "$stage/$repo.tar.gz" "https://codeload.github.com/OCA/$repo/tar.gz/$sha"
+                  mkdir "$stage/$repo"
+                  tar -xzf "$stage/$repo.tar.gz" -C "$stage/$repo" --strip-components=1
+                  for m in $modules; do
+                    if [ ! -f "$stage/$repo/$m/__manifest__.py" ]; then
+                      echo "OCA/$repo@$sha has no module $m" >&2
+                      exit 1
+                    fi
+                    mv "$stage/$repo/$m" "$stage/modules/$m"
+                  done
+                done <<PINS
+                $OCA_ADDONS
+                PINS
+                find "$dest" -mindepth 1 -maxdepth 1 ! -name .staging -exec rm -rf {} +
+                mv "$stage"/modules/* "$dest"/
+                rm -rf "$stage"
+                printf '%s' "$want" > "$dest/.pins"
+                echo "unpacked: $(ls "$dest" | tr '\n' ' ')"
+            env:
+              # <OCA repository> <commit on its 19.0 branch> <module> [<module> ...]
+              # Only the modules named are unpacked. On the path is not installed:
+              # mis_builder_budget and mis_builder_cash_flow are there to install
+              # from Apps when wanted; date_range_account installs itself.
+              OCA_ADDONS: |
+                account-financial-reporting 7b2a3220b31a615316fedd647c29c1eb8f2a13ee account_financial_report account_tax_balance mis_builder_cash_flow partner_statement
+                mis-builder e8e7e927c2c5553cf10a60129293cc6b9a7c5fc8 mis_builder mis_builder_budget
+                reporting-engine 8f62a3d52835a88cdb0256660dcd916a7662fe99 report_xlsx report_xlsx_helper
+                server-ux 25dd9618a3c36ffd06cfc1f84ffd43e97bec7249 date_range date_range_account
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 50m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
         containers:
           app:
             image: *img
@@ -262,9 +334,9 @@ spec:
                   failureThreshold: 6
             securityContext:
               allowPrivilegeEscalation: false
-              # Left false deliberately. Hardening needs writable /tmp and
-              # /mnt/extra-addons mounts and is unverified against wkhtmltopdf,
-              # which would fail at report-render time rather than at boot.
+              # Left false deliberately. Hardening needs a writable /tmp mount
+              # and is unverified against wkhtmltopdf, which would fail at
+              # report-render time rather than at boot.
               readOnlyRootFilesystem: false
               capabilities: { drop: ["ALL"] }
             resources:
@@ -313,3 +385,13 @@ spec:
               - path: &dataDir /var/lib/odoo
             app:
               - path: *dataDir
+      # Module code is written by init-addons only; Odoo gets it read-only.
+      addons:
+        type: emptyDir
+        advancedMounts:
+          odoo:
+            init-addons:
+              - path: &addonsDir /mnt/extra-addons
+            app:
+              - path: *addonsDir
+                readOnly: true
