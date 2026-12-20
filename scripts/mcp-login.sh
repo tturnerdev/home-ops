@@ -6,7 +6,8 @@ set -Eeuo pipefail
 # amazon-orders-mcp reads). Creates a Job from the app's suspended
 # <app>-login CronJob, whose pod runs beside the server on its volume, waits
 # for the pod, then runs the pod's $LOGIN_COMMAND in it on this terminal. The
-# Job is deleted on exit.
+# Job is deleted on exit. After a successful sign-in it restarts the server
+# (deployment/<app>), so the server starts from the new session.
 #
 #   mcp-login.sh [app] [--browser] [NAME=value ...]    app defaults to amazon
 #
@@ -62,6 +63,26 @@ function forward_screen() {
         ((SECONDS < deadline)) || log error "The sign-in screen did not answer" pod="${pod}"
         sleep 1
     done
+}
+
+# Restarts the server after a sign-in, so it starts from the new session: a
+# server may hold on to the session it loaded (amazon-orders-mcp 3.0.4 keeps
+# reporting a session Amazon rejected until it restarts). The sign-in pod goes
+# first, so the server's RWO volume is free on whichever node the new server
+# pod lands on.
+function restart_server() {
+    local app="${1}"
+    if ! kubectl --namespace "${NAMESPACE}" get deployment "${app}" >/dev/null 2>&1; then
+        log warn "No server Deployment to restart; it has to pick up the new session itself" deployment="${app}"
+        return 0
+    fi
+    kubectl --namespace "${NAMESPACE}" delete job "${JOB}" --cascade=foreground --wait=true --timeout=120s \
+        >/dev/null 2>&1 || true
+    JOB=""
+    log info "Restarting the server so it loads the new session" deployment="${app}"
+    kubectl --namespace "${NAMESPACE}" rollout restart deployment "${app}" >/dev/null
+    kubectl --namespace "${NAMESPACE}" rollout status deployment "${app}" --timeout=300s >/dev/null \
+        || log error "The server did not come back after its restart; check its pod" deployment="${app}"
 }
 
 # Best effort: Windows' browser from WSL, macOS's, or a Linux desktop's
@@ -139,12 +160,12 @@ function main() {
     else
         log info "The prompts below are ${app}'s own sign-in; nothing you type is stored, only the session it saves"
     fi
-    if kubectl --namespace "${NAMESPACE}" exec -it "${pod}" --container app -- \
+    if ! kubectl --namespace "${NAMESPACE}" exec -it "${pod}" --container app -- \
         env "${settings[@]}" sh -c "${command}"; then
-        log info "Signed in; the server uses the saved session from its next call" app="${app}"
-    else
         log error "The sign-in did not finish; run the task again" app="${app}"
     fi
+    restart_server "${app}"
+    log info "Signed in; the server is using the new session" app="${app}"
 }
 
 main "$@"

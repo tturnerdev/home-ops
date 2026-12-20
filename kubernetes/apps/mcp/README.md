@@ -149,9 +149,16 @@ its pod and runs `amazon-orders login` in it. That pod runs upstream's
 `-login` image, which carries the Chromium amazon-orders needs to clear
 Amazon's JavaScript challenges, on the server's node (the volume is RWO).
 The prompts (email, password, one-time code) are amazon-orders' own; nothing
-typed is stored, only the session. The server uses the new session from its
-next call, without a restart. The task deletes the Job when it exits, and
+typed is stored, only the session. The task deletes the Job when it exits, and
 the pod gives up by itself after 30 minutes.
+
+After a successful sign-in, the task also restarts the server
+(`deployment/<app>`, a few seconds), so it starts from the new session.
+amazon-orders-mcp 3.0.4 keeps a session Amazon rejected in memory: its tools
+switch to a newer saved session on their own, but `check_session` keeps
+reporting the old one as signed out until the server restarts. The task
+first deletes the sign-in pod, so the volume is free on whichever node the new
+server pod lands on.
 
 Amazon sessions lapse. The tools then say the account is signed out and
 suggest `amazon-orders login`; here that means running the task again.

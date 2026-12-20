@@ -144,8 +144,11 @@ spec:
               tag: 3.0.4-login@sha256:9fa113c3acf67848632d6359dafa1f538cb6e06f4edd51a232ea15404be90987
               pullPolicy: IfNotPresent
             # The pod only waits (at most 30 minutes); the task runs the
-            # sign-in in it, on a terminal
-            command: ["sleep", "1800"]
+            # sign-in in it, on a terminal. A bare sleep as PID 1 ignores
+            # SIGTERM and holds the pod (and the server's volume) for the
+            # whole grace period; this stops at once when the task deletes
+            # it, before restarting the server.
+            command: ["sh", "-c", "trap 'exit 0' TERM; sleep 1800 & wait"]
             env:
               TZ: America/Los_Angeles
               LOGIN_COMMAND: amazon-orders login
