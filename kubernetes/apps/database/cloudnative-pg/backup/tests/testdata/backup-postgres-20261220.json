@@ -1,0 +1,47 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "Backup",
+  "metadata": {
+    "name": "postgres-daily-20261220020000",
+    "namespace": "database",
+    "creationTimestamp": "2026-12-20T02:00:00Z",
+    "labels": {
+      "cnpg.io/cluster": "postgres",
+      "cnpg.io/immediateBackup": "false",
+      "cnpg.io/scheduled-backup": "postgres-daily"
+    }
+  },
+  "spec": {
+    "cluster": {
+      "name": "postgres"
+    },
+    "method": "plugin",
+    "pluginConfiguration": {
+      "name": "barman-cloud.cloudnative-pg.io"
+    }
+  },
+  "status": {
+    "backupId": "20261220T020000",
+    "backupName": "backup-20261220020000",
+    "beginLSN": "1B6/5F053918",
+    "beginWal": "00000015000001B60000005F",
+    "endLSN": "1B6/60053048",
+    "endWal": "00000015000001B600000060",
+    "majorVersion": 17,
+    "method": "plugin",
+    "online": true,
+    "phase": "completed",
+    "startedAt": "2026-12-20T02:00:00Z",
+    "stoppedAt": "2026-12-20T02:00:49Z",
+    "instanceID": {
+      "podName": "postgres-1"
+    },
+    "pluginMetadata": {
+      "displayName": "BarmanCloudInstance",
+      "name": "barman-cloud.cloudnative-pg.io",
+      "pluginName": "barman-cloud.cloudnative-pg.io",
+      "timeline": "21",
+      "version": "0.15.1"
+    }
+  }
+}

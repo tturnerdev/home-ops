@@ -1,0 +1,47 @@
+{
+  "timezone": "America/Los_Angeles",
+  "servers": {
+    "postgres": {"weekly": 0, "monthly": 12, "yearly": 5},
+    "immich": {"weekly": 0, "monthly": 12, "yearly": 5}
+  },
+  "pins": [
+    {
+      "server": "postgres",
+      "backup_id": "20261120T020000",
+      "target": "standalone",
+      "note": "One of the last four good backups before the 2026-11-23 incident, after which a stranded standby made 26 nightly backups of stale data (Nov 24 to Dec 19) that cannot be restored on the live timeline history. Kept for good."
+    },
+    {
+      "server": "postgres",
+      "backup_id": "20261120T020000",
+      "target": "full",
+      "until": "2027-01-31",
+      "note": "Full keeps every later WAL file: barman removes WAL only when it deletes a backup, and not while an older backup is kept as full. With standalone keeps alone, deleting the stale Nov 24+ backups as they age out would remove the timeline 17 WAL that recovery from Nov 22-23 needs. Applied by hand on 2026-12-20; this pin reproduces it."
+    },
+    {
+      "server": "postgres",
+      "backup_id": "20261121T020000",
+      "target": "standalone",
+      "note": "One of the last four good backups before the 2026-11-23 incident. Kept for good."
+    },
+    {
+      "server": "postgres",
+      "backup_id": "20261122T020000",
+      "target": "standalone",
+      "note": "One of the last four good backups before the 2026-11-23 incident. Kept for good."
+    },
+    {
+      "server": "postgres",
+      "backup_id": "20261123T020000",
+      "target": "standalone",
+      "note": "The last good backup before the 2026-11-23 incident. Kept for good."
+    },
+    {
+      "server": "postgres",
+      "backup_id": "20261123T020000",
+      "target": "full",
+      "until": "2027-01-31",
+      "note": "Full keeps every later WAL file, so any point from Nov 23 to Dec 20 stays restorable from this backup (name it as backupID: README.md, Restoring). Applied by hand on 2026-12-20; this pin reproduces it."
+    }
+  ]
+}

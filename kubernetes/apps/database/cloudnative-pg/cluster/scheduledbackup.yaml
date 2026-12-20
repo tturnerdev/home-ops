@@ -1,12 +1,17 @@
 ---
 # yaml-language-server: $schema=https://datreeio.github.io/CRDs-catalog/postgresql.cnpg.io/scheduledbackup_v1.json
+# Suspended: the postgres-backup CronJob (../backup/) takes this cluster's
+# nightly backup now, behind a health gate, at 03:00 Pacific. Kept rather
+# than deleted: with backupOwnerReference: self it owns the Backup objects it
+# created, and deleting it would garbage-collect them.
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
 metadata:
   name: postgres-daily
   namespace: database
 spec:
-  # 6-field cron (sec min hour dom mon dow): 02:00 daily
+  suspend: true
+  # 6-field cron (sec min hour dom mon dow): 02:00 daily, in UTC
   schedule: "0 0 2 * * *"
   immediate: true
   backupOwnerReference: self

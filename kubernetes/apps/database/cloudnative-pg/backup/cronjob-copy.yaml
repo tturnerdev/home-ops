@@ -1,0 +1,103 @@
+---
+# Nightly copy of the backup bucket to nas202, so the backups outlive the
+# cluster and its Ceph (backup_copy.sh; README.md, "The copy on nas202"): a
+# mirror with deletions held back for 30 days. Suspended until the nas202
+# share ClusterBackups exists with NFS access for the three nodes; the
+# postgres-backup run alerts when this CronJob, once enabled, has not
+# succeeded for 30 hours (its pod cannot start at all if the share does not
+# mount, so its own script would never get to alert).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pg-backup-copy
+  namespace: database
+spec:
+  suspend: true
+  # 05:00 Pacific, after the retention job
+  schedule: "0 5 * * *"
+  timeZone: America/Los_Angeles
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      # No retry inside a run: the next night is the retry.
+      backoffLimit: 0
+      activeDeadlineSeconds: 7200
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            # The share squashes every client user to its own owner
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: copy
+              image: docker.io/rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+              command: ["/bin/sh", "/app/backup_copy.sh"]
+              env:
+                # The bucket and endpoint of the ObjectStores
+                # (../cluster/objectstore.yaml), as rclone remote "src"
+                - name: BUCKET
+                  value: cnpg-backups-3e423fc4-c680-4b68-88e6-67382d084def
+                - name: RCLONE_CONFIG_SRC_TYPE
+                  value: s3
+                - name: RCLONE_CONFIG_SRC_PROVIDER
+                  value: Ceph
+                - name: RCLONE_CONFIG_SRC_ENDPOINT
+                  value: http://rook-ceph-rgw-ceph-objectstore.rook-ceph.svc:80
+                - name: RCLONE_CONFIG_SRC_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: cnpg-backups
+                      key: AWS_ACCESS_KEY_ID
+                - name: RCLONE_CONFIG_SRC_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: cnpg-backups
+                      key: AWS_SECRET_ACCESS_KEY
+                # Days a file removed from the bucket stays on nas202
+                - name: TRASH_DAYS
+                  value: "30"
+                - name: NTFY_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: pg-backup-ntfy
+                      key: NTFY_URL
+                      optional: true
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+              volumeMounts:
+                - name: scripts
+                  mountPath: /app
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+                - name: nas202
+                  mountPath: /nas202
+          volumes:
+            - name: scripts
+              configMap:
+                name: pg-backup-scripts
+            - name: tmp
+              emptyDir:
+                medium: Memory
+                sizeLimit: 64Mi
+            # UniFi Drive share on nas202, NFS 4.1 (the pseudo-root path)
+            - name: nas202
+              nfs:
+                server: "${SECRET_NAS202_IP}"
+                path: /ClusterBackups

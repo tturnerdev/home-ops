@@ -1,0 +1,150 @@
+---
+# Nightly base backups of the two CloudNativePG clusters, behind a health gate
+# (backup_gate.py; README.md). They replace the clusters' ScheduledBackups,
+# which stay in place but suspended, for two reasons: CloudNativePG backs up
+# from whichever standby it picks without checking it, and in November 2026
+# that was a stranded one, 26 nights in a row; and a ScheduledBackup's cron
+# runs in UTC. One CronJob per cluster, half an hour apart. A run that does
+# not end with a verified backup exits non-zero and posts to ntfy.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+  namespace: database
+spec:
+  # 03:00 Pacific: clear of both daylight-saving changes, which happen at
+  # 02:00, so it runs exactly once every night of the year
+  schedule: "0 3 * * *"
+  timeZone: America/Los_Angeles
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      # No retry inside a run: the next night is the retry.
+      backoffLimit: 0
+      # Longer than BACKUP_TIMEOUT_SECONDS below, so the script reaches its
+      # own timeout, labels the Backup and alerts before Kubernetes kills it
+      activeDeadlineSeconds: 9000
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: pg-backup-gate
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: backup
+              image: docker.io/library/python:3.14.9-alpine3.24@sha256:d55673c233e28839c1c0c69766428cb6d50174a2ecfdcf915b6f58a0b0991562
+              command: ["python", "/app/backup_gate.py", "--cluster", "postgres"]
+              env:
+                # Replay lag allowed per standby, as the primary sees it (64 MiB)
+                - name: MAX_LAG_BYTES
+                  value: "67108864"
+                # While the gate fails, back up from the primary (with its
+                # own alert) once the newest verified backup is older than
+                # this, or when there is none on record. 30 h is one missed
+                # night: the first failed night is skipped, a second in a row
+                # falls back. 0: never
+                - name: FALLBACK_TO_PRIMARY_AFTER_HOURS
+                  value: "30"
+                - name: BACKUP_TIMEOUT_SECONDS
+                  value: "7200"
+                # Alert when the nas202 copy (cronjob-copy.yaml) has not
+                # succeeded for this long; nothing while it is suspended
+                - name: COPY_CRONJOB
+                  value: pg-backup-copy
+                - name: COPY_STALE_HOURS
+                  value: "30"
+                # Optional, so the job still runs without the Secret
+                - name: NTFY_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: pg-backup-ntfy
+                      key: NTFY_URL
+                      optional: true
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              volumeMounts:
+                - name: scripts
+                  mountPath: /app
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: pg-backup-scripts
+---
+# Immich's cluster has a single instance, so its backup comes from the
+# primary once the cluster is healthy and ready; the lag and fallback
+# settings do not apply.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: immich-backup
+  namespace: database
+spec:
+  # 03:30 Pacific, half an hour after postgres-backup (also clear of the
+  # daylight-saving changes)
+  schedule: "30 3 * * *"
+  timeZone: America/Los_Angeles
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 9000
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: pg-backup-gate
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: backup
+              image: docker.io/library/python:3.14.9-alpine3.24@sha256:d55673c233e28839c1c0c69766428cb6d50174a2ecfdcf915b6f58a0b0991562
+              command: ["python", "/app/backup_gate.py", "--cluster", "immich"]
+              env:
+                - name: BACKUP_TIMEOUT_SECONDS
+                  value: "7200"
+                - name: NTFY_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: pg-backup-ntfy
+                      key: NTFY_URL
+                      optional: true
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              volumeMounts:
+                - name: scripts
+                  mountPath: /app
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: pg-backup-scripts

@@ -1,0 +1,58 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "Cluster",
+  "metadata": {
+    "name": "immich",
+    "namespace": "database"
+  },
+  "spec": {
+    "instances": 1
+  },
+  "status": {
+    "phase": "Cluster in healthy state",
+    "currentPrimary": "immich-1",
+    "targetPrimary": "immich-1",
+    "timelineID": 1,
+    "instances": 1,
+    "readyInstances": 1,
+    "instancesReportedState": {
+      "immich-1": {
+        "ip": "192.0.2.21",
+        "isPrimary": true,
+        "timeLineID": 1
+      }
+    },
+    "instancesStatus": {
+      "healthy": [
+        "immich-1"
+      ]
+    },
+    "conditions": [
+      {
+        "type": "Initialized",
+        "status": "True",
+        "reason": "BootstrapCompleted"
+      },
+      {
+        "type": "ConsistentSystemID",
+        "status": "True",
+        "reason": "Unique"
+      },
+      {
+        "type": "Ready",
+        "status": "True",
+        "reason": "ClusterIsReady"
+      },
+      {
+        "type": "ContinuousArchiving",
+        "status": "True",
+        "reason": "ContinuousArchivingSuccess"
+      },
+      {
+        "type": "LastBackupSucceeded",
+        "status": "True",
+        "reason": "LastBackupSucceeded"
+      }
+    ]
+  }
+}

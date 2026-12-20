@@ -148,11 +148,13 @@ lives in the database and is changed under **Administration → Settings**:
   **Administration → Maintenance**, or from **Restore from backup** on the
   welcome screen of an empty install. **Administration → Queues → Create
   job → Create Database Dump** makes one on demand.
-- **CloudNativePG:** WAL archiving and a daily base backup (02:30 UTC) to
-  the Ceph RGW bucket of the shared cluster's `cnpg-backups` claim, folder
-  `immich/`, 30 days, through the Barman Cloud plugin (ObjectStore
-  `immich-backup`). This allows point-in-time recovery into a new cluster
-  (`bootstrap.recovery` from that ObjectStore).
+- **CloudNativePG:** WAL archiving and a nightly base backup (03:30
+  Pacific, CronJob `immich-backup`) to the Ceph RGW bucket of the shared
+  cluster's `cnpg-backups` claim, folder `immich/`, through the Barman Cloud
+  plugin (ObjectStore `immich-backup`): 30 days of point-in-time recovery
+  into a new cluster (`bootstrap.recovery` from that ObjectStore), plus 12
+  monthly and 5 yearly base backups. Details and restore steps:
+  `kubernetes/apps/database/cloudnative-pg/backup/README.md`.
 - **Files:** Immich backs up no files. On the share, `upload/`, `library/`
   and `profile/` hold the only copy of what phones uploaded and need the
   NAS's own snapshots or replication; `backups/` is worth keeping too.

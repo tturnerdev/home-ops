@@ -1,0 +1,48 @@
+# Captured 2026-12-20 from postgres-5's exporter (port 9187), replication metrics only; pod IPs replaced with documentation addresses
+# HELP cnpg_collector_pg_wal Total size in bytes of WAL segments in the '/var/lib/postgresql/data/pgdata/pg_wal' directory  computed as (wal_segment_size * count)
+# TYPE cnpg_collector_pg_wal gauge
+cnpg_collector_pg_wal{value="count"} 37
+cnpg_collector_pg_wal{value="keep"} 32
+cnpg_collector_pg_wal{value="max"} 64
+cnpg_collector_pg_wal{value="min"} 5
+cnpg_collector_pg_wal{value="size"} 6.20756992e+08
+cnpg_collector_pg_wal{value="slots_max"} 1280
+cnpg_collector_pg_wal{value="volume_max"} NaN
+cnpg_collector_pg_wal{value="volume_size"} NaN
+# HELP cnpg_collector_sync_replicas Number of requested synchronous replicas (synchronous_standby_names)
+# TYPE cnpg_collector_sync_replicas gauge
+cnpg_collector_sync_replicas{value="expected"} 1
+cnpg_collector_sync_replicas{value="max"} 0
+cnpg_collector_sync_replicas{value="min"} 0
+cnpg_collector_sync_replicas{value="observed"} 1
+# HELP cnpg_collector_up 1 if PostgreSQL is up, 0 otherwise.
+# TYPE cnpg_collector_up gauge
+cnpg_collector_up{cluster="postgres"} 1
+# HELP cnpg_pg_replication_in_recovery Whether the instance is in recovery
+# TYPE cnpg_pg_replication_in_recovery gauge
+cnpg_pg_replication_in_recovery 0
+# HELP cnpg_pg_replication_is_wal_receiver_up Whether the instance wal_receiver is up
+# TYPE cnpg_pg_replication_is_wal_receiver_up gauge
+cnpg_pg_replication_is_wal_receiver_up 0
+# HELP cnpg_pg_replication_lag Replication lag behind primary in seconds
+# TYPE cnpg_pg_replication_lag gauge
+cnpg_pg_replication_lag 0
+# HELP cnpg_pg_replication_slots_active Flag indicating whether the slot is active
+# TYPE cnpg_pg_replication_slots_active gauge
+cnpg_pg_replication_slots_active{database="",slot_name="_cnpg_postgres_1",slot_type="physical"} 1
+cnpg_pg_replication_slots_active{database="",slot_name="_cnpg_postgres_2",slot_type="physical"} 1
+# HELP cnpg_pg_replication_streaming_replicas Number of streaming replicas connected to the instance
+# TYPE cnpg_pg_replication_streaming_replicas gauge
+cnpg_pg_replication_streaming_replicas 2
+# HELP cnpg_pg_stat_replication_replay_diff_bytes Difference in bytes from the last write-ahead log location replayed into the database on this standby server
+# TYPE cnpg_pg_stat_replication_replay_diff_bytes gauge
+cnpg_pg_stat_replication_replay_diff_bytes{application_name="postgres-1",client_addr="192.0.2.11/32",client_port="37580",usename="streaming_replica"} 0
+cnpg_pg_stat_replication_replay_diff_bytes{application_name="postgres-2",client_addr="192.0.2.12/32",client_port="52584",usename="streaming_replica"} 0
+# HELP cnpg_pg_stat_replication_replay_lag_seconds Time elapsed between flushing recent WAL locally and receiving notification that this standby server has written, flushed and applied it
+# TYPE cnpg_pg_stat_replication_replay_lag_seconds gauge
+cnpg_pg_stat_replication_replay_lag_seconds{application_name="postgres-1",client_addr="192.0.2.11/32",client_port="37580",usename="streaming_replica"} 0
+cnpg_pg_stat_replication_replay_lag_seconds{application_name="postgres-2",client_addr="192.0.2.12/32",client_port="52584",usename="streaming_replica"} 0
+# HELP cnpg_pg_stat_replication_sent_diff_bytes Difference in bytes from the last write-ahead log location sent on this connection
+# TYPE cnpg_pg_stat_replication_sent_diff_bytes gauge
+cnpg_pg_stat_replication_sent_diff_bytes{application_name="postgres-1",client_addr="192.0.2.11/32",client_port="37580",usename="streaming_replica"} 0
+cnpg_pg_stat_replication_sent_diff_bytes{application_name="postgres-2",client_addr="192.0.2.12/32",client_port="52584",usename="streaming_replica"} 0

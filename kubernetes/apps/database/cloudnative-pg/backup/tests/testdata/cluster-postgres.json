@@ -1,0 +1,70 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "Cluster",
+  "metadata": {
+    "name": "postgres",
+    "namespace": "database"
+  },
+  "spec": {
+    "instances": 3
+  },
+  "status": {
+    "phase": "Cluster in healthy state",
+    "currentPrimary": "postgres-5",
+    "targetPrimary": "postgres-5",
+    "timelineID": 21,
+    "instances": 3,
+    "readyInstances": 3,
+    "instancesReportedState": {
+      "postgres-1": {
+        "ip": "192.0.2.11",
+        "isPrimary": false,
+        "timeLineID": 21
+      },
+      "postgres-2": {
+        "ip": "192.0.2.12",
+        "isPrimary": false,
+        "timeLineID": 21
+      },
+      "postgres-5": {
+        "ip": "192.0.2.15",
+        "isPrimary": true,
+        "timeLineID": 21
+      }
+    },
+    "instancesStatus": {
+      "healthy": [
+        "postgres-1",
+        "postgres-2",
+        "postgres-5"
+      ]
+    },
+    "conditions": [
+      {
+        "type": "Ready",
+        "status": "True",
+        "reason": "ClusterIsReady"
+      },
+      {
+        "type": "ConsistentSystemID",
+        "status": "True",
+        "reason": "Unique"
+      },
+      {
+        "type": "ContinuousArchiving",
+        "status": "True",
+        "reason": "ContinuousArchivingSuccess"
+      },
+      {
+        "type": "LastBackupSucceeded",
+        "status": "True",
+        "reason": "LastBackupSucceeded"
+      },
+      {
+        "type": "Initialized",
+        "status": "True",
+        "reason": "BootstrapCompleted"
+      }
+    ]
+  }
+}

@@ -1,11 +1,17 @@
 ---
 # yaml-language-server: $schema=https://datreeio.github.io/CRDs-catalog/postgresql.cnpg.io/scheduledbackup_v1.json
+# Suspended: the immich-backup CronJob
+# (kubernetes/apps/database/cloudnative-pg/backup/) takes this cluster's
+# nightly backup now, at 03:30 Pacific, once the cluster is healthy. Kept
+# rather than deleted: with backupOwnerReference: self it owns the Backup
+# objects it created, and deleting it would garbage-collect them.
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
 metadata:
   name: immich-daily
   namespace: database
 spec:
+  suspend: true
   # 6-field cron (sec min hour dom mon dow): 02:30 daily in the operator's
   # time zone (UTC), half an hour after the shared cluster's postgres-daily
   schedule: "0 30 2 * * *"

@@ -1,0 +1,27 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Health-gated nightly base backups and long-term keeps for both CloudNativePG
+# clusters (README.md). tests/ is left out on purpose.
+namespace: database
+resources:
+  - ./rbac.yaml
+  - ./cronjob-backup.yaml
+  - ./cronjob-retention.yaml
+  - ./cronjob-copy.yaml
+  # Secret pg-backup-ntfy (key NTFY_URL): where all three CronJobs post alerts
+  - ./secret.sops.yaml
+configMapGenerator:
+  - name: pg-backup-scripts
+    files:
+      - backup_gate.py=./backup_gate.py
+      - backup_retention.py=./backup_retention.py
+      - policy.json=./policy.json
+      - backup_copy.sh=./backup_copy.sh
+generatorOptions:
+  # Stable name, mounted by the CronJobs: a changed script or policy is used
+  # from the next run on. Kept out of Flux postBuild substitution.
+  disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled

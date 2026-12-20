@@ -76,7 +76,7 @@ The site's database lives in the shared CNPG cluster (`postgres-rw.database`,
 PostgreSQL 17). What that buys and costs:
 
 - **Backups for free.** The database is inside the cluster-wide daily barman backup with
-  continuous WAL archiving to Ceph RGW (`ScheduledBackup postgres-daily`). That is a
+  continuous WAL archiving to Ceph RGW (the nightly `postgres-backup` CronJob). That is a
   materially better backup than a local dump on the same PVC — and, as it happens, the
   only one available: see *`bench backup` does not work* below.
 - **`bench new-site --db-type postgres`** still prints "experimental". The upstream
