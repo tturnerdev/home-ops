@@ -12,19 +12,38 @@ The official `library/odoo` dated tags **are** the nightly builds — `odoo/dock
 `nightly.odoo.com/19.0/nightly/deb/odoo_19.0.${ODOO_RELEASE}_all.deb`. So
 `19.0-20261215` is the 2026-12-15 nightly of the 19.0 series.
 
-**Why 19 and not 20.** Odoo 20.0 has images, but this instance depends on OCA modules
-(see *OCA modules*) and, as of 2026-12-20, their `20.0` branches do not have
-`account_financial_report` (General Ledger, Trial Balance, aged balances),
-`account_reconcile_oca` (bank reconciliation), `partner_statement` or
-`account_statement_import_sheet_file`. There is also no built-in way to move a
-Community database across a major version. Re-check with:
+**Why 19 and not 20.** Odoo 20.0 was released on 2026-09-17, two weeks after this
+database was created. As of 2026-12-20 there are three reasons to stay:
+
+- **The OCA modules are not merged for 20.0.** `account_financial_report`,
+  `partner_statement`, `account_reconcile_oca`, `account_statement_import_sheet_file`
+  and `date_range_account` are missing from the `20.0` branches, and `mis_builder` is
+  there with `installable: False`. `init-addons` would fail closed on four of the
+  pinned modules. Their migrations exist as open pull requests (they pass on a scratch
+  Odoo 20), but a pull-request head is not something to pin: a force-push can make the
+  commit unfetchable.
+- **The database cannot be carried over.** Community has no major-version migration.
+  OpenUpgrade's `20.0` branch has no migration script for any module yet (for 19 the
+  `base` and `account` scripts landed five months after release), and Odoo's own
+  upgrade service wants an Enterprise subscription code. Today the only way to 20 is a
+  fresh database.
+- **Odoo 20 Community adds nothing this instance needs.** Statements, reconciliation,
+  statement import and dark mode are still not in core. 19.0 is supported until
+  September 2028.
+
+Revisit when these are all merged, ideally before real books start:
 
 ```sh
-for r in account-financial-reporting:account_financial_report account-reconcile:account_reconcile_oca; do
-  gh api "repos/OCA/${r%%:*}/contents/${r##*:}?ref=20.0" >/dev/null 2>&1 \
-    && echo "${r##*:}: on 20.0" || echo "${r##*:}: not on 20.0 yet"
+for p in account-financial-reporting/1584 account-financial-reporting/1598 mis-builder/842 \
+         server-ux/1377 account-reconcile/1049 bank-statement-import/1032 bank-statement-import/1037; do
+  gh api "repos/OCA/${p%/*}/pulls/${p#*/}" --jq '"\(.base.repo.name)#\(.number) merged=\(.merged)"'
 done
 ```
+
+Moving then means new pins from the `20.0` branches, and `scripts/odoo-setup.py` needs
+Odoo 20's new `equity_retained` account type added to the Balance Sheet's equity rows
+(in 20 the generic chart's `999998` has that type, and only `999999` is
+`equity_unaffected`).
 
 **Renovate is disabled for this image** (`.renovaterc.json5`). The nightly stream
 carries schema and data changes and Odoo does not apply them by itself. To move to a
