@@ -50,7 +50,15 @@ spec:
         storageClass:
           fsType: xfs
           isDefaultClass: true
-          volumeBindingMode: Immediate
+          # Volumes are node-local: let the scheduler pick the node first, so a
+          # new volume follows the pod's anti-affinity. With Immediate binding
+          # the CSI provisioner places a volume by a hash of its PVC name, and
+          # CNPG 1.30 reuses the lowest free instance serial, so a rebuilt
+          # replica's volume could land on a node that already runs an
+          # instance and the replica could never be scheduled.
+          # volumeBindingMode is immutable: changing it means deleting the
+          # StorageClass first (bound volumes are unaffected).
+          volumeBindingMode: WaitForFirstConsumer
           allowVolumeExpansion: true
           additionalParameters:
             "topolvm.io/device-class": "thin"
