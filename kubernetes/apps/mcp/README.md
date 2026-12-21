@@ -302,8 +302,8 @@ AMAZON_ACCOUNT=<name>`.
 search, change log) plus create, update and delete tools whose default is a
 dry run. LAN: `https://netbox.mcp.${SECRET_DOMAIN}/mcp`; claude.ai:
 `https://netbox-mcp.${SECRET_DOMAIN}/mcp`. The Flux Kustomization is
-`netbox-mcp` (NetBox's own is `netbox`); the HelmRelease, Deployment and
-Service are `netbox` in `mcp`.
+`mcp/netbox-mcp` (NetBox's own is `default/netbox`, which it depends on);
+the HelmRelease, Deployment and Service are `netbox` in `mcp`.
 
 One pod, two containers, both from the server's image:
 
@@ -343,7 +343,7 @@ In `apps/default/netbox`, all in the same Flux Kustomization as NetBox:
   the Job when either script or NetBox's image changes. After a token
   change, change both secrets and delete the Job:
   `kubectl -n default delete job netbox-mcp-setup` (Flux creates it again
-  within 30 minutes, or at `flux reconcile ks netbox --with-source`).
+  within 30 minutes, or at `flux reconcile ks netbox -n default --with-source`).
 - Its permissions, the ObjectPermissions named `mcp: ...`:
   - `view`: every object type except the `users` app (accounts, tokens,
     permissions) and the types whose API shows credentials: webhooks
