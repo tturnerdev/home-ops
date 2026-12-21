@@ -1,0 +1,35 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  # Not "netbox": that is NetBox's own Kustomization (apps/default/netbox)
+  name: netbox-mcp
+  namespace: flux-system
+spec:
+  targetNamespace: mcp
+  commonMetadata:
+    labels:
+      app.kubernetes.io/name: netbox
+  path: "./kubernetes/apps/mcp/netbox/app"
+  postBuild:
+    substituteFrom:
+      - name: cluster-secrets
+        kind: Secret
+    substitute:
+      APP: netbox
+      # The gateway's port, behind the public routes (components/mcp-public)
+      MCP_PORT: "8080"
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  interval: 30m
+  timeout: 5m
+  dependsOn:
+    # NetBox's netbox-mcp-setup Job creates the server's NetBox user and token
+    - name: netbox
+      namespace: flux-system
+    - name: rook-ceph-cluster
+      namespace: rook-ceph

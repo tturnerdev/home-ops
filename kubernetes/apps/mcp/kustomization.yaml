@@ -9,3 +9,4 @@ components:
 resources:
   - ./networkpolicy.yaml
   - ./amazon/ks.yaml
+  - ./netbox/ks.yaml

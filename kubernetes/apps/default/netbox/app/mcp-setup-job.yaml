@@ -1,0 +1,103 @@
+---
+# NetBox's side of the MCP server in kubernetes/apps/mcp/netbox: the
+# claude-mcp user, its API token (mcp-token.sops.yaml), its permissions and the
+# dry-run validator script module. mcp/setup_mcp_user.py says what exactly;
+# re-runs are harmless. It runs NetBox's own image against its database, so
+# the image and the environment below follow helmrelease.yaml: keep them in
+# step (Renovate bumps both images in one PR).
+#
+# Flux replaces the Job, and so runs it again, whenever it changes: a change
+# to either script (the ConfigMap's hashed name) or a NetBox upgrade (the
+# image). After a change to the token alone, delete the Job and let Flux
+# create it again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: netbox-mcp-setup
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  # Retries cover a NetBox upgrade whose migrations have not run yet
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # The image's own user (netbox, uid 999, group root)
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 0
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: setup
+          image: docker.io/netboxcommunity/netbox:v4.7.7-5.1.2@sha256:7d19f1abc91d3819b110b387a6610614274d90bfa106ef33c9f30ec46e52bb43
+          imagePullPolicy: IfNotPresent
+          command: ["/opt/netbox/venv/bin/python", "/setup/setup_mcp_user.py"]
+          env:
+            # As in helmrelease.yaml
+            - name: DB_HOST
+              value: postgres-rw.database.svc.cluster.local
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: netbox
+            - name: DB_USER
+              value: netbox
+            - name: REDIS_HOST
+              value: dragonfly.database.svc.cluster.local
+            - name: REDIS_PORT
+              value: "6379"
+            - name: REDIS_DATABASE
+              value: "4"
+            - name: REDIS_CACHE_HOST
+              value: dragonfly.database.svc.cluster.local
+            - name: REDIS_CACHE_PORT
+              value: "6379"
+            - name: REDIS_CACHE_DATABASE
+              value: "5"
+            - name: MEDIA_ROOT
+              value: /opt/netbox/netbox/media
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            # The pod network: the token works from the MCP server's pod (and
+            # any other pod), not through the gateways
+            - name: NETBOX_MCP_ALLOWED_IPS
+              value: 10.42.0.0/16
+          envFrom:
+            # SECRET_KEY, API_TOKEN_PEPPER_1 (hashes the token), DB_PASSWORD
+            - secretRef:
+                name: netbox-app-secret
+            # NETBOX_MCP_TOKEN
+            - secretRef:
+                name: netbox-mcp-token
+          volumeMounts:
+            - name: setup
+              mountPath: /setup/setup_mcp_user.py
+              subPath: setup_mcp_user.py
+              readOnly: true
+            # Where NetBox looks for the script module (SCRIPTS_ROOT), so the
+            # sync can load its classes
+            - name: setup
+              mountPath: /opt/netbox/netbox/scripts/netbox_mcp_server_extended.py
+              subPath: netbox_mcp_server_extended.py
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: setup
+          configMap:
+            name: netbox-mcp-setup
+        - name: tmp
+          emptyDir: {}
