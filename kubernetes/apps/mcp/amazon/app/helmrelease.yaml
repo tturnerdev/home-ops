@@ -39,19 +39,26 @@ spec:
               tag: 3.0.5@sha256:f546dc0ecb0ab503b3528ae11f4cbd90679950674f25ef9d45e32c66d4f8a2f3
               pullPolicy: IfNotPresent
             # Stateless Streamable HTTP at /mcp. Off loopback the server
-            # requires its own bearer token on every request, which the
-            # gateway adds (httproutefilter.yaml); GET /health answers without
-            # it and without calling Amazon.
+            # requires its own bearer token on every request; GET /health
+            # answers without it and without calling Amazon.
             args: ["--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8000"]
             env:
               TZ: America/Los_Angeles
               # Only this key, not envFrom: credential (the gateway's copy of
-              # the same token) stays out of the environment
+              # the same token) stays out of the environment. It is also the
+              # server's secret: LAN clients get it from the gateway
+              # (httproutefilter.yaml), and a person enters it on the consent
+              # page to approve a claude.ai connector.
               AMAZON_ORDERS_MCP_TOKEN:
                 valueFrom:
                   secretKeyRef:
                     name: amazon-secret
                     key: AMAZON_ORDERS_MCP_TOKEN
+              # The public URL (components/mcp-public) turns on the server's
+              # OAuth sign-in for claude.ai custom connectors: approved clients
+              # and token hashes go to mcp-oauth.json on the volume. The token
+              # above keeps working as a bearer token.
+              AMAZON_ORDERS_MCP_PUBLIC_URL: "https://amazon-mcp.${SECRET_DOMAIN}"
             probes:
               liveness:
                 enabled: true
@@ -187,8 +194,9 @@ spec:
           http:
             port: 8000
     route:
-      # LAN and VPN only: envoy-internal's https-mcp listener, where every
-      # request needs a client key (kubernetes/apps/mcp/README.md)
+      # LAN and VPN: envoy-internal's https-mcp listener, where every request
+      # needs a client key (kubernetes/apps/mcp/README.md). The public routes
+      # for claude.ai come from components/mcp-public.
       app:
         hostnames: ["{{ .Release.Name }}.mcp.${SECRET_DOMAIN}"]
         parentRefs:
@@ -206,8 +214,8 @@ spec:
                   kind: HTTPRouteFilter
                   name: amazon-credential
     persistence:
-      # config.yml and cookies.json (pvc.yaml), at the path amazon-orders
-      # reads in both images
+      # config.yml, cookies.json and mcp-oauth.json (pvc.yaml), at the path
+      # amazon-orders reads in both images
       config:
         existingClaim: amazon
         advancedMounts:

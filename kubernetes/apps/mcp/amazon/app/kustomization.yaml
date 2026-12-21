@@ -2,6 +2,9 @@
 # yaml-language-server: $schema=https://json.schemastore.org/kustomization
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+# https://amazon-mcp.${SECRET_DOMAIN} for claude.ai custom connectors
+components:
+  - ../../../../components/mcp-public
 resources:
   - ./secret.sops.yaml
   - ./pvc.yaml

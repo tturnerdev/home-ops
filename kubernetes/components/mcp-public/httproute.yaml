@@ -1,0 +1,52 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.networking.k8s.io/httproute_v1.json
+# https://${APP}-mcp.${SECRET_DOMAIN} on envoy-external, behind the Cloudflare
+# tunnel (its *.${SECRET_DOMAIN} rule; external-dns publishes the name). One
+# label under the domain, so Cloudflare's certificate covers it. Two routes
+# for the one hostname:
+#   ${APP}-public          everything, from Anthropic's connector source
+#                          ranges only (securitypolicy.yaml)
+#   ${APP}-public-sign-in  the pages a person's browser opens while a connector
+#                          signs in, from anywhere: /authorize sends it on to
+#                          /oauth/consent, where the server's secret approves
+#                          the connector. Exact matches, so they win over "/".
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ${APP}-public
+spec:
+  hostnames: ["${APP}-mcp.${SECRET_DOMAIN}"]
+  parentRefs:
+    - name: envoy-external
+      namespace: network
+      sectionName: https
+  rules:
+    - backendRefs:
+        - name: ${APP}
+          port: ${MCP_PORT}
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.networking.k8s.io/httproute_v1.json
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ${APP}-public-sign-in
+spec:
+  hostnames: ["${APP}-mcp.${SECRET_DOMAIN}"]
+  parentRefs:
+    - name: envoy-external
+      namespace: network
+      sectionName: https
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /authorize
+        - path:
+            type: Exact
+            value: /oauth/consent
+        - path:
+            type: Exact
+            value: /favicon.ico
+      backendRefs:
+        - name: ${APP}
+          port: ${MCP_PORT}
