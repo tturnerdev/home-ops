@@ -1,0 +1,26 @@
+---
+# Uploaded images and attachments
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: netbox-media
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: ceph-block
+---
+# Custom scripts uploaded through the UI
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: netbox-scripts
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: ceph-block
