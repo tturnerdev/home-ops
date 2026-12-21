@@ -36,7 +36,7 @@ spec:
               # Upstream's image. The sign-in image (login, below) is the same
               # release with a -login tag: bump both tags together.
               repository: docker.io/alexdlaird/amazon-orders-mcp
-              tag: 3.0.4@sha256:cd31c865821ae83a5c36d2b418383d7b4a50fcd5a502f7e5b541854197cd0c9b
+              tag: 3.0.5@sha256:f546dc0ecb0ab503b3528ae11f4cbd90679950674f25ef9d45e32c66d4f8a2f3
               pullPolicy: IfNotPresent
             # Stateless Streamable HTTP at /mcp. Off loopback the server
             # requires its own bearer token on every request, which the
@@ -141,7 +141,7 @@ spec:
               # server never opens a browser, so its image has none. Same
               # release as the server's tag: bump both together.
               repository: docker.io/alexdlaird/amazon-orders-mcp
-              tag: 3.0.4-login@sha256:9fa113c3acf67848632d6359dafa1f538cb6e06f4edd51a232ea15404be90987
+              tag: 3.0.5-login@sha256:49901be1e199a9a31ad07c5fb7c796f521bc9ad95f09bdb1195c8ee1ff9f8696
               pullPolicy: IfNotPresent
             # The pod only waits (at most 30 minutes); the task runs the
             # sign-in in it, on a terminal. A bare sleep as PID 1 ignores
