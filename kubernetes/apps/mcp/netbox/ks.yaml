@@ -27,11 +27,6 @@ spec:
     namespace: flux-system
   interval: 30m
   timeout: 5m
-  dependsOn:
-    # NetBox's netbox-mcp-setup Job creates the server's NetBox user and token.
-    # Each app's Kustomization lives in its app's namespace (the namespace
-    # kustomization.yaml sets it), so NetBox's is default/netbox.
-    - name: netbox
-      namespace: default
-    - name: rook-ceph-cluster
-      namespace: rook-ceph
+  # No dependsOn, like amazon: the server starts whether or not NetBox is up,
+  # and its tools answer 403 until NetBox's netbox-mcp-setup Job (in
+  # default/netbox) has created the claude-mcp user and token
