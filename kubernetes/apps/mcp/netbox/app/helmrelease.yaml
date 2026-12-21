@@ -1,0 +1,204 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: netbox
+  namespace: mcp
+spec:
+  interval: 30m
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 3
+  install:
+    createNamespace: true
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  uninstall:
+    keepHistory: false
+  values:
+    controllers:
+      netbox:
+        # The MCP server and its OAuth gateway, one pod. The gateway's volume
+        # is RWO, so the old pod stops before the new one starts.
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            # netbox-mcp-server-extended: NetBox Labs' netbox-mcp-server plus
+            # create/update/delete tools, from a fork with one maintainer.
+            # Pinned by digest, and Renovate opens a PR for each release (no
+            # automerge): read the changes before merging. Its dry-run script
+            # is vendored in apps/default/netbox/app/mcp, with a local fix:
+            # bring that copy up to the release in the same change.
+            image: &image
+              repository: ghcr.io/thomaschristory/netbox-mcp-server-extended
+              tag: 1.2.1.post4@sha256:1a328a6d5d55586aaa437c6543aa6a53519a0e3fe94dd642ae95ac39fa546c95
+              pullPolicy: IfNotPresent
+            env:
+              # Loopback only: the gateway beside it is the one way in, and
+              # it sends MCP_AUTH_TOKEN on every request
+              TRANSPORT: http
+              HOST: 127.0.0.1
+              PORT: "8000"
+              MCP_AUTH_TOKEN:
+                valueFrom:
+                  secretKeyRef:
+                    name: netbox-secret
+                    key: MCP_AUTH_TOKEN
+              # NetBox's own Service (its name is in NetBox's ALLOWED_HOSTS),
+              # as the claude-mcp user that apps/default/netbox's
+              # netbox-mcp-setup Job keeps in step with this token
+              NETBOX_URL: http://netbox.default.svc.cluster.local:8080/
+              NETBOX_TOKEN:
+                valueFrom:
+                  secretKeyRef:
+                    name: netbox-secret
+                    key: NETBOX_TOKEN
+              LOG_LEVEL: INFO
+              PYTHONDONTWRITEBYTECODE: "1"
+              TZ: America/Los_Angeles
+            probes:
+              # The kubelet cannot reach a loopback listener, so check from
+              # inside; the gateway's readiness covers serving
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - python
+                      - -c
+                      - import socket; socket.create_connection(("127.0.0.1", 8000), 3).close()
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+              readiness:
+                enabled: false
+              startup:
+                enabled: false
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                memory: 512Mi
+          gateway:
+            # The OAuth front door (gateway/oauth_gateway.py, a ConfigMap),
+            # run by the server image's Python, which has the MCP SDK it
+            # needs. claude.ai signs in here; every request to /mcp needs one
+            # of its tokens, or its secret as a bearer token.
+            image: *image
+            command: ["python", "/gateway/oauth_gateway.py"]
+            env:
+              GATEWAY_PUBLIC_URL: "https://netbox-mcp.${SECRET_DOMAIN}"
+              GATEWAY_SERVER_NAME: NetBox
+              GATEWAY_PORT: "8080"
+              GATEWAY_UPSTREAM_URL: http://127.0.0.1:8000
+              GATEWAY_UPSTREAM_TOKEN:
+                valueFrom:
+                  secretKeyRef:
+                    name: netbox-secret
+                    key: MCP_AUTH_TOKEN
+              # Approves connectors on the consent page
+              GATEWAY_SECRET:
+                valueFrom:
+                  secretKeyRef:
+                    name: netbox-secret
+                    key: GATEWAY_SECRET
+              GATEWAY_STATE_FILE: /state/oauth.json
+              PYTHONDONTWRITEBYTECODE: "1"
+              TZ: America/Los_Angeles
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /livez
+                    port: 8080
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  # Ready once the MCP server takes connections
+                  httpGet:
+                    path: /readyz
+                    port: 8080
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # The image's own user (appuser, 1000:1000)
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
+    service:
+      app:
+        controller: netbox
+        ports:
+          http:
+            port: 8080
+    route:
+      # LAN and VPN: envoy-internal's https-mcp listener, where every request
+      # needs a client key (kubernetes/apps/mcp/README.md); the gateway then
+      # gets its secret (httproutefilter.yaml). The public routes for
+      # claude.ai come from components/mcp-public.
+      app:
+        hostnames: ["netbox.mcp.${SECRET_DOMAIN}"]
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+            sectionName: https-mcp
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: 8080
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: gateway.envoyproxy.io
+                  kind: HTTPRouteFilter
+                  name: netbox-credential
+    persistence:
+      state:
+        existingClaim: netbox-oauth
+        advancedMounts:
+          netbox:
+            gateway:
+              - path: /state
+      gateway:
+        type: configMap
+        name: netbox-oauth-gateway
+        advancedMounts:
+          netbox:
+            gateway:
+              - path: /gateway
+                readOnly: true
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp

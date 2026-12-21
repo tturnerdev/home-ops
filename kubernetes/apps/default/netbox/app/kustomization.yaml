@@ -7,3 +7,20 @@ resources:
   - ./secret.sops.yaml
   - ./pvc.yaml
   - ./helmrelease.yaml
+  # NetBox's side of the MCP server in apps/mcp/netbox
+  - ./mcp-token.sops.yaml
+  - ./mcp-setup-job.yaml
+configMapGenerator:
+  # The dry-run validator for NetBox's pod: a fixed name, since the
+  # HelmRelease refers to it
+  - name: netbox-mcp-validator
+    files:
+      - ./mcp/netbox_mcp_server_extended.py
+    options:
+      disableNameSuffixHash: true
+  # Both scripts for the setup Job: the hashed name changes with either file,
+  # which changes the Job, which Flux then replaces, and so runs it again
+  - name: netbox-mcp-setup
+    files:
+      - ./mcp/setup_mcp_user.py
+      - ./mcp/netbox_mcp_server_extended.py

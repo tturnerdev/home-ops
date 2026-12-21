@@ -1,24 +1,28 @@
 ---
-# Pods in mcp take connections from envoy-internal's proxies only, so nothing
+# Pods in mcp take connections from the two gateways' proxies only, so nothing
 # in the cluster can reach a server's Service directly and skip the gateway's
-# client-key check (kubernetes/apps/network/envoy-gateway/app/mcp.yaml).
+# checks: envoy-internal's client keys (kubernetes/apps/network/envoy-gateway/
+# app/mcp.yaml) or, on envoy-external, the public routes' source ranges
+# (kubernetes/components/mcp-public) in front of the server's own OAuth.
 # Egress stays open: the servers call their services on the internet.
 # Kubelet probes still get through: with the host firewall off, Cilium always
 # allows traffic from the pod's own node (allow-localhost).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: envoy-internal-only
+  name: envoy-only
 spec:
   podSelector: {}
   policyTypes:
     - Ingress
   ingress:
     - from:
-        # One entry, both selectors: envoy-internal's pods in network
+        # One entry, both selectors: the gateways' pods in network
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: network
           podSelector:
-            matchLabels:
-              gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+            matchExpressions:
+              - key: gateway.envoyproxy.io/owning-gateway-name
+                operator: In
+                values: ["envoy-internal", "envoy-external"]

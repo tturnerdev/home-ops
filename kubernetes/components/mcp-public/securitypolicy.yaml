@@ -1,0 +1,29 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.envoyproxy.io/securitypolicy_v1alpha1.json
+# The public route answers Anthropic's published connector source ranges
+# only, the addresses claude.ai connects to custom connectors from; when
+# Anthropic changes them, change them here. Everyone else gets 403 before the
+# server sees the request. Envoy takes the client address from
+# X-Forwarded-For, one hop in from cloudflared (ClientTrafficPolicy
+# envoy-external): Cloudflare appends the real address, so a client cannot
+# claim one of these ranges by sending the header itself. The sign-in pages
+# (${APP}-public-sign-in) stay open: the browser that opens them is the
+# person's, wherever they are.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: ${APP}-public
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: ${APP}-public
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: anthropic-connectors
+        action: Allow
+        principal:
+          clientCIDRs:
+            - 160.79.104.0/21
+            - 153.61.208.0/20

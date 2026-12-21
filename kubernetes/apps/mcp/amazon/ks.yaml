@@ -17,6 +17,8 @@ spec:
         kind: Secret
     substitute:
       APP: *app
+      # The port behind the public routes (components/mcp-public)
+      MCP_PORT: "8000"
   prune: true
   sourceRef:
     kind: GitRepository

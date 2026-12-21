@@ -1,0 +1,27 @@
+# The MCP server's NetBox API token (nbt_<key>.<secret>), which the
+# netbox-mcp-setup Job (mcp-setup-job.yaml) gives the claude-mcp user. The same
+# value is NETBOX_TOKEN in apps/mcp/netbox/app/secret.sops.yaml: change both
+# together, and the Job replaces the old token.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: netbox-mcp-token
+type: Opaque
+stringData:
+  NETBOX_MCP_TOKEN: ENC[AES256_GCM,data:kZHf3SswXBiXSHodqbt0TRErDig/cjTOMcUw8Ti9BLq6WUbVpUfZelo4MktnjOVT8gWG4CEYcV8N,iv:BL8MtSGyTc2feNQt59W9eMeLDIsVjon3+MtOCrBsJ4I=,tag:vZFftNo6FOrJWxfwgp34Sg==,type:str]
+sops:
+  age:
+    - enc: |
+        -----BEGIN AGE ENCRYPTED FILE-----
+        YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBoR2pMTnFRQnpodFpOYWRk
+        d0JLTzd6OUdaK2phb3g2aFk4dUZHMHBFRndBCm0rY0hmSzFTT3lvMDFRSU5YVzI0
+        ODBmbktIR2FHcGlqS3IwTnMzN2JKSU0KLS0tIE5lQlg2dld5b0tjREFKYmRGVTND
+        d3NERTB2ZnFlalBqdkJ4QWErZ01BWGsKZdSXwgkf+n0fSyESVzqx/2x6oF2RD9cS
+        llriShaqTaYx2Ta+jcKnn0oqN0uN/teWnN7DVXi50EeUvOILna36zQ==
+        -----END AGE ENCRYPTED FILE-----
+      recipient: age10n5er0p64d5w7vqtj2shx82muqlcc7zmdx2yl70zn3l4ts8ah9zqf2s4ld
+  encrypted_regex: ^(data|stringData)$
+  lastmodified: "2026-12-21T11:26:03Z"
+  mac: ENC[AES256_GCM,data:dmqO8yBG4QbvESpaK3RkpzluTCCn6N+YqenonuAWHUmUXQhcLpgbJGiUJESE6vuYY9+qwM1KDEBK1/nPBS5XiYpSC1KTiYAKPdM4lXJROor+C1wgyYOOY8msmSxCou3rm0OFFMc8ZneB8qGLhUriSUJ6qCRy1ggsloD2aFk19sQ=,iv:LaOr8B7h3Hk9nS42haU3ZO94i8xCDOqwAYCfN8X5xlc=,tag:Bc203ucSMgOuO6fJB5t1Vw==,type:str]
+  mac_only_encrypted: true
+  version: 3.13.3

@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.envoyproxy.io/httproutefilter_v1alpha1.json
+# On the LAN route only (helmrelease.yaml): the gateway's secret as the bearer
+# token, set by Envoy after its client-key check has taken the client's key
+# off. The OAuth gateway accepts its secret as a token, as amazon-orders-mcp
+# does. The Secret's credential key holds the full header value.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: netbox-credential
+spec:
+  credentialInjection:
+    header: Authorization
+    overwrite: true
+    credential:
+      valueRef:
+        name: netbox-secret

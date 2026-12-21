@@ -1,7 +1,8 @@
 ---
 # amazon-orders' config.yml and the saved Amazon session (cookies.json),
-# shared by the server and the sign-in pod. Not backed up: a new sign-in
-# (task mcp:login) recreates the session.
+# shared by the server and the sign-in pod, and the server's OAuth clients
+# (mcp-oauth.json). Not backed up: a new sign-in (task mcp:login) recreates
+# the session, and connectors sign in again.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

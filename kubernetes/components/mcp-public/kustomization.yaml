@@ -1,0 +1,11 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# Public access for an MCP server in kubernetes/apps/mcp, for claude.ai custom
+# connectors (kubernetes/apps/mcp/README.md, "Public access"). Include it from
+# the app's kustomization; its ks.yaml substitutes APP (the server's Service)
+# and MCP_PORT (the port that answers OAuth and /mcp).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - ./httproute.yaml
+  - ./securitypolicy.yaml

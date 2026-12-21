@@ -46,8 +46,10 @@ spec:
             env: &env
               TZ: "America/Los_Angeles"
               TIME_ZONE: "America/Los_Angeles"
-              # The probes below send this Host header; anything else is refused
-              ALLOWED_HOSTS: "netbox.${SECRET_DOMAIN}"
+              # Space-separated. The probes below send the first as their Host
+              # header; the MCP server (apps/mcp/netbox) calls the Service by
+              # name. Any other Host is refused.
+              ALLOWED_HOSTS: "netbox.${SECRET_DOMAIN} netbox.default.svc.cluster.local"
               CSRF_TRUSTED_ORIGINS: "https://netbox.${SECRET_DOMAIN}"
               # Database: the shared CloudNativePG cluster
               DB_HOST: "postgres-rw.database.svc.cluster.local"
@@ -67,6 +69,9 @@ spec:
               SKIP_SUPERUSER: "false"
               SUPERUSER_NAME: "admin"
               SUPERUSER_EMAIL: "admin@${SECRET_DOMAIN}"
+              # netbox-docker's configuration.py otherwise puts uploads under
+              # /etc/netbox/media, which is read-only and not the media volume
+              MEDIA_ROOT: /opt/netbox/netbox/media
               GRAPHQL_ENABLED: "true"
               WEBHOOKS_ENABLED: "true"
               METRICS_ENABLED: "false"
@@ -112,9 +117,11 @@ spec:
                 memory: 768Mi
               limits:
                 memory: 2Gi
-          # Background jobs: webhooks, scripts, data-source syncs, housekeeping.
-          # Until the app container has finished the first install's migrations
-          # this one exits and is restarted.
+          # Background jobs: webhooks, scripts, data-source syncs, housekeeping,
+          # and the MCP server's dry runs (the validator script, below), which
+          # wait for it on the default queue. Until the app container has
+          # finished the first install's migrations this one exits and is
+          # restarted.
           worker:
             image: *image
             command:
@@ -177,3 +184,16 @@ spec:
         existingClaim: netbox-scripts
         globalMounts:
           - path: /opt/netbox/netbox/scripts
+      # The MCP server's dry-run validator (mcp/netbox_mcp_server_extended.py,
+      # registered by the netbox-mcp-setup Job), over the scripts volume, so
+      # the file always matches git. Reloader restarts the pod when it changes.
+      mcp-validator:
+        type: configMap
+        name: netbox-mcp-validator
+        advancedMounts:
+          netbox:
+            app: &validator
+              - path: /opt/netbox/netbox/scripts/netbox_mcp_server_extended.py
+                subPath: netbox_mcp_server_extended.py
+                readOnly: true
+            worker: *validator

@@ -1,0 +1,16 @@
+---
+# The OAuth gateway's state: registered clients and token hashes, so a
+# connector stays signed in when the pod restarts. Not backed up: without it,
+# connectors sign in again.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: netbox-oauth
+  namespace: mcp
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: ceph-block
