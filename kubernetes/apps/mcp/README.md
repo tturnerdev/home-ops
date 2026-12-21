@@ -302,7 +302,8 @@ AMAZON_ACCOUNT=<name>`.
 search, change log) plus create, update and delete tools whose default is a
 dry run. LAN: `https://netbox.mcp.${SECRET_DOMAIN}/mcp`; claude.ai:
 `https://netbox-mcp.${SECRET_DOMAIN}/mcp`. The Flux Kustomization is
-`mcp/netbox-mcp` (NetBox's own is `default/netbox`, which it depends on);
+`mcp/netbox-mcp` (NetBox's own is `default/netbox`; it does not wait for
+it: the tools answer 403 until NetBox's setup Job has created their user);
 the HelmRelease, Deployment and Service are `netbox` in `mcp`.
 
 One pod, two containers, both from the server's image:
