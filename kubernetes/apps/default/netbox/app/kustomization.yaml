@@ -18,9 +18,14 @@ configMapGenerator:
       - ./mcp/netbox_mcp_server_extended.py
     options:
       disableNameSuffixHash: true
+      # Code, not configuration: Flux leaves its ${...} alone
+      annotations: &code
+        kustomize.toolkit.fluxcd.io/substitute: disabled
   # Both scripts for the setup Job: the hashed name changes with either file,
   # which changes the Job, which Flux then replaces, and so runs it again
   - name: netbox-mcp-setup
     files:
       - ./mcp/setup_mcp_user.py
       - ./mcp/netbox_mcp_server_extended.py
+    options:
+      annotations: *code
