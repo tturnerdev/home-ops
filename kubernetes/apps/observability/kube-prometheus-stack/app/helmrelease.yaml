@@ -112,6 +112,18 @@ spec:
           # A dead node takes its pods and volumes along; one push is enough
           - source_matchers: ['alertname = "CheckDown"', 'kind = "Cluster node"']
             target_matchers: ['alertname =~ "KubePod.*|KubeDeployment.*|KubeStatefulSet.*|KubeDaemonSet.*|TargetDown|KubeContainerWaiting"']
+          # What the private repository lists as muted (an alert named Muted
+          # that always fires, monitoring/app/rules/muted.yaml) sends nothing
+          - source_matchers: ['alertname = "Muted"']
+            target_matchers: ['alertname != "Muted"', 'name != ""']
+            equal: ["name"]
+          - source_matchers: ['alertname = "Muted"']
+            target_matchers: ['alertname != "Muted"', 'host != ""']
+            equal: ["host"]
+          # TargetDown counts machines without naming them. The others still
+          # have their own CheckDown.
+          - source_matchers: ['alertname = "Muted"', 'host != ""']
+            target_matchers: ['alertname = "TargetDown"', 'job = "node-exporter"', 'namespace = ""']
         receivers:
           - name: "null"
           # ntfy turns the webhook's JSON into a message with these Go
