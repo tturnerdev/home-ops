@@ -1,0 +1,185 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# The portal's dashboards. They come from Git: every ConfigMap in the cluster
+# labelled grafana_dashboard=1 is loaded into the folder its grafana_folder
+# annotation names. Dashboards made in the UI are kept in Postgres, which the
+# nightly backup covers.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: grafana
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: grafana
+  maxHistory: 3
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    replicas: 1
+    annotations:
+      reloader.stakater.com/auto: "true"
+    # First start only: Grafana creates this user, and a password changed in
+    # the UI stays changed. Read it with
+    #   sops -d kubernetes/apps/observability/grafana/app/secret.sops.yaml
+    admin:
+      existingSecret: grafana-secret
+      userKey: ADMIN_USER
+      passwordKey: ADMIN_PASSWORD
+    extraInitContainers:
+      - name: init-db
+        image: ghcr.io/home-operations/postgres-init:17.6
+        imagePullPolicy: IfNotPresent
+        envFrom:
+          - secretRef:
+              name: grafana-secret
+          - secretRef:
+              name: grafana-ext-secret
+    envValueFrom:
+      GF_DATABASE_PASSWORD:
+        secretKeyRef:
+          name: grafana-secret
+          key: INIT_POSTGRES_PASS
+      GF_SECURITY_SECRET_KEY:
+        secretKeyRef:
+          name: grafana-secret
+          key: SECRET_KEY
+    grafana.ini:
+      server:
+        root_url: "https://grafana.${SECRET_DOMAIN}"
+      database:
+        type: postgres
+        host: postgres-rw.database.svc.cluster.local:5432
+        name: grafana
+        user: grafana
+        ssl_mode: require
+      dashboards:
+        default_home_dashboard_path: /tmp/dashboards/Portal/portal-overview.json
+      date_formats:
+        default_timezone: America/Los_Angeles
+      analytics:
+        reporting_enabled: false
+        feedback_links_enabled: false
+      auth.anonymous:
+        enabled: false
+      users:
+        allow_sign_up: false
+      security:
+        cookie_secure: true
+      news:
+        news_feed_enabled: false
+      log:
+        level: warn
+    datasources:
+      datasources.yaml:
+        apiVersion: 1
+        prune: true
+        # The uids are the ones the dashboards from the Compose stack point at
+        datasources:
+          - name: Prometheus
+            uid: prometheus
+            type: prometheus
+            access: proxy
+            url: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+            isDefault: true
+            jsonData:
+              httpMethod: POST
+              timeInterval: 30s
+              prometheusType: Prometheus
+              alertmanagerUid: alertmanager
+              exemplarTraceIdDestinations:
+                - name: traceID
+                  datasourceUid: tempo
+          - name: Loki
+            uid: loki
+            type: loki
+            access: proxy
+            url: http://loki.observability.svc.cluster.local:3100
+            jsonData:
+              alertmanagerUid: alertmanager
+              derivedFields:
+                - name: Trace
+                  matcherType: label
+                  matcherRegex: trace_id
+                  datasourceUid: tempo
+                  # Doubled so that neither Flux nor Grafana expands it here
+                  url: "$$$${__value.raw}"
+                  urlDisplayLabel: Open the trace
+          - name: Tempo
+            uid: tempo
+            type: tempo
+            access: proxy
+            url: http://tempo.observability.svc.cluster.local:3200
+            jsonData:
+              nodeGraph:
+                enabled: true
+              serviceMap:
+                datasourceUid: prometheus
+              tracesToLogsV2:
+                datasourceUid: loki
+                filterByTraceID: true
+                spanStartTimeShift: -5m
+                spanEndTimeShift: 5m
+                tags:
+                  - key: service.name
+                    value: service_name
+          - name: Alertmanager
+            uid: alertmanager
+            type: alertmanager
+            access: proxy
+            url: http://kube-prometheus-stack-alertmanager.observability.svc.cluster.local:9093
+            jsonData:
+              implementation: prometheus
+              handleGrafanaManagedAlerts: false
+    sidecar:
+      dashboards:
+        enabled: true
+        label: grafana_dashboard
+        labelValue: "1"
+        folder: /tmp/dashboards
+        folderAnnotation: grafana_folder
+        searchNamespace: ALL
+        resource: configmap
+        provider:
+          foldersFromFilesStructure: true
+          allowUiUpdates: false
+          disableDelete: false
+      resources:
+        requests:
+          cpu: 10m
+          memory: 96Mi
+        limits:
+          memory: 256Mi
+    # LAN and VPN only
+    route:
+      main:
+        enabled: true
+        annotations:
+          gethomepage.dev/enabled: "true"
+          gethomepage.dev/group: "Admin"
+          gethomepage.dev/name: "Grafana"
+          gethomepage.dev/icon: "grafana.svg"
+          gethomepage.dev/description: "Dashboards, logs and traces"
+        hostnames:
+          - "grafana.${SECRET_DOMAIN}"
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+            sectionName: https
+    serviceMonitor:
+      enabled: true
+      interval: 1m
+    testFramework:
+      enabled: false
+    resources:
+      requests:
+        cpu: 50m
+        memory: 256Mi
+      limits:
+        memory: 1Gi

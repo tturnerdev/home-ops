@@ -1,0 +1,148 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/prometheusrule_v1.json
+# One series per thing the business relies on, whatever kind of check sees it:
+#   portal:up{name, check, kind, client}   1 = answering, 0 = not
+# Homepage, the portal dashboards and the alerts below all read these series,
+# so a check added in the private repository shows up everywhere by itself.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: portal-status
+spec:
+  groups:
+    - name: portal-status
+      interval: 30s
+      rules:
+        # Websites, apps, client sites and hosted servers (blackbox checks)
+        - record: portal:up
+          expr: min by (name, check, kind, client) (probe_success{job="blackbox"})
+        # Machines outside the cluster that run a node exporter
+        - record: portal:up
+          labels:
+            check: Agent
+            kind: Server
+          expr: |
+            max by (name) (
+              label_replace(up{job=~"node-exporter|windows-exporter", role!~"kubernetes|workstation"}, "name", "$1", "host", "(.+)")
+            )
+        # The same for PCs, which may be switched off for the night
+        - record: portal:up
+          labels:
+            check: Agent
+            kind: Workstation
+          expr: |
+            max by (name) (
+              label_replace(up{job=~"node-exporter|windows-exporter", role="workstation"}, "name", "$1", "host", "(.+)")
+            )
+        # Switches, access points and the gateway
+        - record: portal:up
+          labels:
+            check: SNMP
+            kind: Network device
+          expr: |
+            max by (name) (label_replace(up{job="snmp"}, "name", "$1", "device", "(.+)"))
+        - record: portal:up
+          labels:
+            check: Kubernetes
+            kind: Cluster node
+          expr: |
+            max by (name) (
+              label_replace(kube_node_status_condition{condition="Ready", status="true"}, "name", "$1", "node", "(.+)")
+            )
+        # Days left on every certificate the checks see
+        - record: portal:cert_days
+          expr: |
+            (min by (name, check, kind, client) (probe_ssl_earliest_cert_expiry{job="blackbox"}) - time()) / 86400
+
+    - name: portal-history
+      interval: 2m
+      rules:
+        # 1 when the check has worked at least once in the last 7 days. What
+        # has never answered is listed on the Services dashboard, not alerted.
+        - record: portal:seen
+          expr: max_over_time(portal:up[7d])
+        # Hourly availability, so that a 30-day figure reads few samples
+        - record: portal:up:avg1h
+          expr: avg_over_time(portal:up[1h])
+
+    # How full and how busy, one series per machine or workload
+    - name: portal-performance
+      interval: 1m
+      rules:
+        - record: portal:host_cpu_percent
+          expr: 100 * (1 - avg by (host) (rate(node_cpu_seconds_total{mode="idle"}[5m])))
+        # ZFS gives its cache back under pressure, but Linux counts it as used
+        - record: portal:host_memory_percent
+          expr: |
+            100 * (1 - (max by (host) (node_memory_MemAvailable_bytes)
+              + (max by (host) (node_zfs_arc_size) or max by (host) (node_memory_MemAvailable_bytes) * 0))
+              / max by (host) (node_memory_MemTotal_bytes))
+        - record: portal:host_disk_percent
+          expr: |
+            100 * max by (host) (
+              1 - node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|erofs|iso9660|nfs.*|9p|vfat"}
+                / node_filesystem_size_bytes{fstype!~"tmpfs|ramfs|overlay|squashfs|erofs|iso9660|nfs.*|9p|vfat"}
+            )
+        # Pods a workload should have and does not
+        - record: portal:workload_missing
+          expr: |
+            label_replace(max by (namespace, deployment) (kube_deployment_spec_replicas)
+              - max by (namespace, deployment) (kube_deployment_status_replicas_available), "workload", "$1", "deployment", "(.+)")
+              or
+            label_replace(max by (namespace, statefulset) (kube_statefulset_replicas)
+              - max by (namespace, statefulset) (kube_statefulset_status_replicas_ready), "workload", "$1", "statefulset", "(.+)")
+              or
+            label_replace(max by (namespace, daemonset) (kube_daemonset_status_desired_number_scheduled)
+              - max by (namespace, daemonset) (kube_daemonset_status_number_ready), "workload", "$1", "daemonset", "(.+)")
+
+    # The short lists on Homepage. A list that would be empty says so.
+    - name: portal-homepage
+      interval: 30s
+      rules:
+        - record: homepage:down
+          expr: |
+            min by (name, kind) (portal:up{kind!="Workstation"} and portal:seen == 1) == 0 and on (name, kind) max by (name, kind) (portal:seen) == 1
+              or on ()
+            label_replace(label_replace(vector(0), "name", "Everything answers", "", ""), "kind", "OK", "", "")
+        - record: homepage:alerts
+          expr: |
+            max by (alertname, severity) (ALERTS{alertstate="firing", severity=~"warning|critical", alertname!="CheckDown"})
+              or on ()
+            label_replace(label_replace(vector(0), "alertname", "No other alert", "", ""), "severity", "OK", "", "")
+        # By certificate, since one wildcard serves many names
+        - record: homepage:certificates
+          expr: |
+            floor(bottomk(5, min by (subject) (
+              label_replace(
+                probe_ssl_earliest_cert_expiry{job="blackbox"}
+                  * on (job, instance, name, check) group_left (subject) probe_ssl_last_chain_info{job="blackbox"},
+                "subject", "$1", "subject", "CN=([^,]+).*"
+              ) - time()) / 86400
+            ))
+
+    - name: portal-alerts
+      rules:
+        - alert: CheckDown
+          expr: portal:up{kind!="Workstation"} == 0 and portal:seen == 1
+          for: 3m
+          labels:
+            severity: '{{ if eq $labels.kind "Home app" }}warning{{ else }}critical{{ end }}'
+          annotations:
+            summary: "{{ $labels.name }} is down"
+            description: "{{ $labels.kind }}{{ with $labels.client }} ({{ . }}){{ end }}: the {{ $labels.check }} check has failed for 3 minutes."
+        - alert: CertificateExpiresSoon
+          expr: portal:cert_days < 14 and portal:cert_days >= 3
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "The certificate of {{ $labels.name }} expires in {{ $value | printf \"%.0f\" }} days"
+            description: "Its automatic renewal has probably stopped working."
+        - alert: CertificateExpiresNow
+          expr: portal:cert_days < 3
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "The certificate of {{ $labels.name }} expires in {{ $value | printf \"%.1f\" }} days"
+            description: "Browsers will refuse the site after that."

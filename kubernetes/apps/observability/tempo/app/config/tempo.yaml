@@ -1,0 +1,60 @@
+# Tempo as one process: traces from apps that send OTLP to Alloy. 72 hours,
+# like the Compose stack. The metrics generator turns the spans into request
+# rate, error and duration series in Prometheus, which the app dashboards read.
+usage_report:
+  reporting_enabled: false
+server:
+  http_listen_port: 3200
+  log_level: warn
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+backend_scheduler:
+  provider:
+    compaction:
+      compaction:
+        block_retention: 72h
+backend_worker:
+  compaction:
+    block_retention: 72h
+metrics_generator:
+  registry:
+    external_labels:
+      source: tempo
+  storage:
+    path: /var/tempo/generator/wal
+    remote_write:
+      # Both Prometheus replicas, since each keeps its own copy
+      - url: http://prometheus-kube-prometheus-stack-0.prometheus-operated.observability.svc.cluster.local:9090/api/v1/write
+        send_exemplars: true
+      - url: http://prometheus-kube-prometheus-stack-1.prometheus-operated.observability.svc.cluster.local:9090/api/v1/write
+        send_exemplars: true
+  processor:
+    # The same dimensions as on the Compose stack: the app dashboards and rules
+    # select on them
+    service_graphs:
+      dimensions:
+        - http.method
+        - http.route
+    span_metrics:
+      dimensions:
+        - http.method
+        - http.route
+        - http.status_code
+      enable_target_info: true
+storage:
+  trace:
+    backend: local
+    local:
+      path: /var/tempo/blocks
+    wal:
+      path: /var/tempo/wal
+overrides:
+  defaults:
+    metrics_generator:
+      processors: [service-graphs, span-metrics]

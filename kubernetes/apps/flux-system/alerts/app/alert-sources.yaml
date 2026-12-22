@@ -48,6 +48,9 @@ spec:
     - { kind: HelmRepository, name: "*", namespace: network }
     - { kind: OCIRepository, name: "*", namespace: network }
     - { kind: HelmChart, name: "*", namespace: network }
+    - { kind: HelmRepository, name: "*", namespace: observability }
+    - { kind: OCIRepository, name: "*", namespace: observability }
+    - { kind: HelmChart, name: "*", namespace: observability }
     - { kind: HelmRepository, name: "*", namespace: rook-ceph }
     - { kind: OCIRepository, name: "*", namespace: rook-ceph }
     - { kind: HelmChart, name: "*", namespace: rook-ceph }

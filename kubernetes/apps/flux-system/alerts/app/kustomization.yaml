@@ -7,3 +7,4 @@ resources:
   - ./provider.yaml
   - ./alert.yaml
   - ./alert-sources.yaml
+  - ./alertmanager-reader.yaml

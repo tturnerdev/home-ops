@@ -1,0 +1,255 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/helm.toolkit.fluxcd.io/helmrelease_v2.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kube-prometheus-stack
+spec:
+  interval: 1h
+  timeout: 15m
+  chartRef:
+    kind: OCIRepository
+    name: kube-prometheus-stack
+  maxHistory: 3
+  # The monitoring.coreos.com CRDs came from bootstrap/helmfile.d/00-crds.yaml,
+  # which Helm never upgrades. From here on Flux keeps them at this chart's
+  # version.
+  install:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    cleanPrometheusOperatorObjectNames: true
+
+    # Grafana has its own release (../../grafana); this chart only ships its
+    # Kubernetes dashboards, as ConfigMaps Grafana's sidecar picks up.
+    grafana:
+      enabled: false
+      forceDeployDashboards: true
+      defaultDashboardsTimezone: browser
+      sidecar:
+        dashboards:
+          annotations:
+            grafana_folder: Kubernetes
+
+    # Only Linux machines report here
+    nodeExporter:
+      operatingSystems:
+        aix:
+          enabled: false
+        darwin:
+          enabled: false
+
+    defaultRules:
+      rules:
+        # The private repository's host rules cover the nodes and every other
+        # machine with one set of thresholds
+        nodeExporterAlerting: false
+      disabled:
+        # CheckDown (../../portal) reports a node after 3 minutes, not 15
+        KubeNodeNotReady: true
+        KubeNodeUnreachable: true
+
+    alertmanager:
+      alertmanagerSpec:
+        # Two, on two nodes, for the same reason as Prometheus below. They
+        # agree on who sends, so an alert still arrives once.
+        replicas: 2
+        podAntiAffinity: hard
+        retention: 120h
+        secrets:
+          - alertmanager-ntfy
+        storage:
+          volumeClaimTemplate:
+            spec:
+              storageClassName: ceph-block
+              resources:
+                requests:
+                  storage: 1Gi
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 256Mi
+      config:
+        global:
+          resolve_timeout: 5m
+        route:
+          receiver: ntfy
+          group_by: ["alertname", "namespace", "client"]
+          group_wait: 1m
+          group_interval: 10m
+          repeat_interval: 12h
+          routes:
+            # Watchdog always fires (it proves the pipeline works) and
+            # InfoInhibitor only exists to mute info alerts
+            - receiver: "null"
+              matchers:
+                - alertname =~ "Watchdog|InfoInhibitor"
+            - receiver: "null"
+              matchers:
+                - severity =~ "info|none"
+            - receiver: ntfy-critical
+              matchers:
+                - severity = "critical"
+              group_wait: 30s
+              repeat_interval: 4h
+        inhibit_rules:
+          - source_matchers: ['severity = "critical"']
+            target_matchers: ['severity =~ "warning|info"']
+            equal: ["alertname", "namespace", "name"]
+          - source_matchers: ['alertname = "CheckDown"', 'kind =~ "Server|Network device"']
+            target_matchers: ['alertname = "TargetDown"', 'job =~ "node-exporter|cadvisor|snmp"']
+          # With the line down, nothing outside the building answers
+          - source_matchers: ['alertname = "CheckDown"', 'kind = "Internet"']
+            target_matchers: ['alertname = "CheckDown"', 'kind =~ "Business app|Vendor service|Website|Client site|Hosted server|Phone system"']
+          # A dead node takes its pods and volumes along; one push is enough
+          - source_matchers: ['alertname = "CheckDown"', 'kind = "Cluster node"']
+            target_matchers: ['alertname =~ "KubePod.*|KubeDeployment.*|KubeStatefulSet.*|KubeDaemonSet.*|TargetDown|KubeContainerWaiting"']
+        receivers:
+          - name: "null"
+          # ntfy turns the webhook's JSON into a message with these Go
+          # templates (the same mechanism as Flux's provider)
+          - name: ntfy
+            webhook_configs:
+              - url_file: &url /etc/alertmanager/secrets/alertmanager-ntfy/url
+                send_resolved: true
+                max_alerts: 8
+                http_config: &http
+                  http_headers:
+                    Template:
+                      values: ["yes"]
+                    Title: &title
+                      values:
+                        - '{{ if eq .status "resolved" }}Resolved: {{ end }}{{ if eq (len .alerts) 1 }}{{ or (index .alerts 0).annotations.summary .groupLabels.alertname }}{{ else }}{{ len .alerts }} x {{ .groupLabels.alertname }}{{ end }}'
+                    Message: &message
+                      values:
+                        # \n is ntfy's own way to break a line in a header
+                        - '{{ $many := gt (len .alerts) 1 }}{{ range .alerts }}{{ if $many }}{{ if eq .status "resolved" }}Resolved: {{ end }}{{ or .annotations.summary .labels.alertname }}\n{{ else }}{{ or .annotations.description .labels.alertname }}{{ end }}{{ end }}'
+                    Click: &click
+                      values:
+                        - "https://grafana.${SECRET_DOMAIN}/d/portal-overview"
+                    Tags:
+                      values: ["alertmanager"]
+                    Priority:
+                      values: ["default"]
+          - name: ntfy-critical
+            webhook_configs:
+              - url_file: *url
+                send_resolved: true
+                max_alerts: 8
+                http_config:
+                  http_headers:
+                    Template:
+                      values: ["yes"]
+                    Title: *title
+                    Message: *message
+                    Click: *click
+                    Tags:
+                      values: ["rotating_light"]
+                    Priority:
+                      values: ["high"]
+
+    prometheus:
+      service:
+        # Two replicas scrape at slightly different moments: stay with one
+        sessionAffinity: ClientIP
+      prometheusSpec:
+        # Two full copies on two nodes. A volume cannot follow its pod off a
+        # dead node, so a single one could be the first thing an outage takes.
+        replicas: 2
+        podAntiAffinity: hard
+        # Every monitor, probe, scrape config and rule in the cluster counts,
+        # not only the ones carrying this release's label
+        serviceMonitorSelectorNilUsesHelmValues: false
+        podMonitorSelectorNilUsesHelmValues: false
+        probeSelectorNilUsesHelmValues: false
+        scrapeConfigSelectorNilUsesHelmValues: false
+        ruleSelectorNilUsesHelmValues: false
+        scrapeInterval: 30s
+        evaluationInterval: 30s
+        # Tempo's span metrics and Alloy's OTLP metrics are pushed in
+        enableRemoteWriteReceiver: true
+        enableFeatures:
+          - exemplar-storage
+        externalUrl: "https://grafana.${SECRET_DOMAIN}/d/portal-overview"
+        # 30 days, as on the Compose stack. The size cap keeps the volume from
+        # ever filling up, and drops the oldest days first.
+        retention: 30d
+        retentionSize: 34GB
+        walCompression: true
+        storageSpec:
+          volumeClaimTemplate:
+            spec:
+              storageClassName: ceph-block
+              resources:
+                requests:
+                  storage: 40Gi
+        resources:
+          requests:
+            cpu: 200m
+            memory: 1536Mi
+          limits:
+            memory: 4Gi
+
+    prometheusOperator:
+      resources:
+        requests:
+          cpu: 20m
+          memory: 128Mi
+        limits:
+          memory: 512Mi
+
+    # Cilium replaces kube-proxy (talos/patches/controller/cluster.yaml)
+    kubeProxy:
+      enabled: false
+    # Talos runs etcd outside Kubernetes, on the same nodes and the same host
+    # network as the controller manager, so its pods lead to etcd's metrics
+    # port (listen-metrics-urls in the Talos patch above)
+    kubeControllerManager:
+      service:
+        selector: &controllerManager
+          k8s-app: kube-controller-manager
+    kubeScheduler:
+      service:
+        selector:
+          k8s-app: kube-scheduler
+    kubeEtcd:
+      service:
+        selector: *controllerManager
+
+    prometheus-node-exporter:
+      resources:
+        requests:
+          cpu: 20m
+          memory: 32Mi
+        limits:
+          memory: 128Mi
+      prometheus:
+        monitor:
+          relabelings:
+            # The same names the machines outside the cluster carry, so one
+            # dashboard covers both
+            - action: replace
+              sourceLabels: ["__meta_kubernetes_pod_node_name"]
+              targetLabel: instance
+            - action: replace
+              sourceLabels: ["__meta_kubernetes_pod_node_name"]
+              targetLabel: host
+            - action: replace
+              targetLabel: role
+              replacement: kubernetes
+
+    kube-state-metrics:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 96Mi
+        limits:
+          memory: 384Mi

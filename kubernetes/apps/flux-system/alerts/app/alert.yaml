@@ -34,6 +34,8 @@ spec:
     - { kind: HelmRelease, name: "*", namespace: media }
     - { kind: Kustomization, name: "*", namespace: network }
     - { kind: HelmRelease, name: "*", namespace: network }
+    - { kind: Kustomization, name: "*", namespace: observability }
+    - { kind: HelmRelease, name: "*", namespace: observability }
     - { kind: Kustomization, name: "*", namespace: rook-ceph }
     - { kind: HelmRelease, name: "*", namespace: rook-ceph }
     - { kind: Kustomization, name: "*", namespace: topolvm }

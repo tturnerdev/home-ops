@@ -1,0 +1,16 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./helmrelease.yaml
+configMapGenerator:
+  - name: tempo-config
+    files:
+      - ./config/tempo.yaml
+generatorOptions:
+  # A fixed name, since the HelmRelease refers to it; Reloader restarts the pod
+  # when the content changes
+  disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled

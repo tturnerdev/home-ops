@@ -113,10 +113,11 @@ spec:
 
     persistence:
       # Logs and the files Homepage generates for itself (docker.yaml,
-      # proxmox.yaml, custom.css/js) live here
+      # proxmox.yaml, custom.css/js). Nothing in here needs keeping, and
+      # without a volume the page can start on another node when its own dies:
+      # on 2026-12-20 it could not. The old volume (pvc.yaml) is kept, unused.
       config:
-        enabled: true
-        existingClaim: homepage
+        type: emptyDir
         globalMounts:
           - path: /app/config
       # The dashboard config, mounted straight from git. Until 2026-10-22 an
@@ -151,27 +152,181 @@ spec:
             ---
             []
 
-          # Hand-written entries go here; discovered apps need none
+          # The live summary. Apps need no entry here: they are discovered.
+          # The figures come from Prometheus (apps/observability); the
+          # homepage:* and portal:* series are defined in its portal rules.
           services.yaml: |
             ---
-            []
+            - Status:
+                - Right now:
+                    icon: mdi-heart-pulse
+                    href: https://grafana.${SECRET_DOMAIN}/d/portal-overview
+                    description: Every check in one figure
+                    widget:
+                      type: prometheusmetric
+                      url: &prometheus http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090
+                      refreshInterval: 30000
+                      metrics:
+                        - label: Down
+                          query: count((portal:up{kind!="Workstation"} == 0) and portal:seen == 1) or vector(0)
+                        - label: Alerts
+                          query: count(ALERTS{alertstate="firing", severity=~"warning|critical", alertname!="CheckDown"}) or vector(0)
+                        - label: Answering
+                          query: 100 * avg(portal:up and portal:seen == 1)
+                          format: &percent
+                            type: percent
+                      highlight:
+                        Down: &none
+                          numeric:
+                            - { level: good, when: eq, value: 0 }
+                            - { level: danger, when: gt, value: 0 }
+                        Alerts:
+                          numeric:
+                            - { level: good, when: eq, value: 0 }
+                            - { level: warn, when: gt, value: 0 }
+                - Down now:
+                    icon: mdi-alert-circle-outline
+                    href: https://grafana.${SECRET_DOMAIN}/d/portal-services
+                    description: Worked this week, fails now
+                    widget:
+                      type: customapi
+                      url: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query?query=homepage:down
+                      refreshInterval: 30000
+                      display: dynamic-list
+                      mappings: { items: data.result, name: metric.name, label: metric.kind, limit: 6 }
+                - Other alerts:
+                    icon: mdi-bell-outline
+                    href: https://grafana.${SECRET_DOMAIN}/alerting/list
+                    description: Everything else that needs a look
+                    widget:
+                      type: customapi
+                      url: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query?query=homepage:alerts
+                      refreshInterval: 30000
+                      display: dynamic-list
+                      mappings: { items: data.result, name: metric.alertname, label: metric.severity, limit: 6 }
+                - Certificates:
+                    icon: mdi-certificate-outline
+                    href: https://grafana.${SECRET_DOMAIN}/d/portal-services
+                    description: Days until the next ones expire
+                    widget:
+                      type: customapi
+                      url: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090/api/v1/query?query=sort(homepage:certificates)
+                      refreshInterval: 600000
+                      display: dynamic-list
+                      mappings: { items: data.result, name: metric.subject, label: value.1, limit: 5 }
+
+            - Performance:
+                - Servers:
+                    icon: mdi-server
+                    href: https://grafana.${SECRET_DOMAIN}/d/portal-servers
+                    description: The highest figure of all machines
+                    widget:
+                      type: prometheusmetric
+                      url: *prometheus
+                      refreshInterval: 30000
+                      metrics:
+                        - label: Machines up
+                          query: sum(portal:up{kind=~"Server|Workstation|Cluster node"})
+                        - label: CPU
+                          query: max(portal:host_cpu_percent)
+                          format: *percent
+                        - label: Memory
+                          query: max(portal:host_memory_percent)
+                          format: *percent
+                        - label: Disk
+                          query: max(portal:host_disk_percent)
+                          format: *percent
+                      highlight:
+                        CPU: &high
+                          numeric:
+                            - { level: danger, when: gte, value: 95 }
+                            - { level: warn, when: gte, value: 85 }
+                        Memory: *high
+                        Disk: *high
+                - Cluster:
+                    icon: mdi-kubernetes
+                    href: https://grafana.${SECRET_DOMAIN}/d/portal-cluster
+                    description: Kubernetes, Ceph and backups
+                    widget:
+                      type: prometheusmetric
+                      url: *prometheus
+                      refreshInterval: 30000
+                      metrics:
+                        - label: Nodes ready
+                          query: sum(portal:up{kind="Cluster node"})
+                        - label: Not ready
+                          query: count(portal:workload_missing > 0) or vector(0)
+                        - label: Ceph used
+                          query: 100 * max(ceph_cluster_total_used_bytes) / max(ceph_cluster_total_bytes)
+                          format: *percent
+                        - label: Last backup
+                          query: floor((time() - min(kube_cronjob_status_last_successful_time{namespace="database", cronjob=~"postgres-backup|immich-backup"})) / 3600)
+                          format: { type: text, suffix: " h ago" }
+                      highlight:
+                        Not ready:
+                          numeric:
+                            - { level: good, when: eq, value: 0 }
+                            - { level: warn, when: gt, value: 0 }
+                - Apps:
+                    icon: mdi-speedometer
+                    href: https://grafana.${SECRET_DOMAIN}/d/portal-apps
+                    description: The last 5 minutes at the gateway
+                    widget:
+                      type: prometheusmetric
+                      url: *prometheus
+                      refreshInterval: 30000
+                      metrics:
+                        - label: Requests/min
+                          query: 60 * sum(rate(envoy_cluster_upstream_rq_total{envoy_cluster_name=~"httproute/.*"}[5m]))
+                          format: { type: number, options: { maximumFractionDigits: 0 } }
+                        - label: Server errors
+                          query: 100 * (sum(rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.*", envoy_response_code_class="5"}[5m])) or vector(0)) / sum(rate(envoy_cluster_upstream_rq_total{envoy_cluster_name=~"httproute/.*"}[5m]))
+                          format: { type: percent, options: { maximumFractionDigits: 1 } }
+                        - label: Typical answer
+                          query: histogram_quantile(0.5, sum by (le) (rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/.*"}[5m])))
+                          format: { type: number, suffix: " ms", options: { maximumFractionDigits: 0 } }
+                - Network:
+                    icon: mdi-lan
+                    href: https://grafana.${SECRET_DOMAIN}/d/network-devices
+                    description: Internet line, gateway and switches
+                    widget:
+                      type: prometheusmetric
+                      url: *prometheus
+                      refreshInterval: 30000
+                      metrics:
+                        - label: Internet
+                          query: 1000 * max(probe_duration_seconds{job="blackbox", kind="Internet"} and probe_success == 1)
+                          format: { type: number, suffix: " ms", options: { maximumFractionDigits: 0 } }
+                        - label: Devices up
+                          query: sum(portal:up{kind="Network device"})
+                        - label: Busiest port
+                          query: 8 * max(rate(ifHCInOctets[5m]) or rate(ifHCOutOctets[5m]))
+                          format: { type: bitrate }
 
           settings.yaml: |
             ---
             title: Home Ops
             headerStyle: clean
+            useEqualHeights: true
+            statusStyle: dot
             # Group order on the page; groups come from gethomepage.dev/group
             layout:
-              Media:
+              Status:
                 style: row
                 columns: 4
-              Home:
+              Performance:
                 style: row
                 columns: 4
               Atrelix:
                 style: row
                 columns: 4
               Admin:
+                style: row
+                columns: 4
+              Home:
+                style: row
+                columns: 4
+              Media:
                 style: row
                 columns: 4
 
