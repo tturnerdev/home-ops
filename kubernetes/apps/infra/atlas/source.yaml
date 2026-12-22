@@ -15,10 +15,12 @@ spec:
     branch: main
   secretRef:
     name: atlas-git-secret
-  # Only the Atlas directory is applied from it; keep the artifact small
+  # Only the Atlas and the monitoring targets (apps/observability/portal) are
+  # applied from it; keep the artifact small
   ignore: |
     /*
     !/atlas/
+    !/monitoring/
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/external-secrets.io/externalsecret_v1.json
 apiVersion: external-secrets.io/v1

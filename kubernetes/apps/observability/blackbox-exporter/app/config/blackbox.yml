@@ -1,0 +1,45 @@
+# How the checks ask. Which module a target uses is set on the target itself
+# (label "module" in the private companion repository, monitoring/app/targets).
+modules:
+  # A page or health endpoint that should answer 2xx after redirects
+  http_2xx:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      follow_redirects: true
+      preferred_ip_protocol: ip4
+      headers:
+        User-Agent: blackbox-exporter
+  # The server answers at all, for pages behind a sign-in or an API root: any
+  # status below 500
+  http_answers:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      follow_redirects: true
+      preferred_ip_protocol: ip4
+      valid_status_codes: [200, 201, 202, 204, 301, 302, 303, 307, 308, 400, 401, 402, 403, 404, 405, 406, 410, 426, 429]
+      headers:
+        User-Agent: blackbox-exporter
+  tcp_connect:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4
+  # Opens a TLS connection and records the certificate's expiry. The name is
+  # not verified, so a box with its own certificate still counts as up.
+  tls_connect:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4
+      tls: true
+      tls_config:
+        insecure_skip_verify: true
+  icmp:
+    prober: icmp
+    timeout: 5s
+    icmp:
+      preferred_ip_protocol: ip4

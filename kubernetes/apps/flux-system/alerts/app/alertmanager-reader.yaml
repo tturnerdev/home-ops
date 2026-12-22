@@ -1,0 +1,27 @@
+---
+# Lets Alertmanager's ServiceAccount (apps/observability/kube-prometheus-stack)
+# copy the ntfy address out of flux-alerts-ntfy, and read nothing else here.
+# external-secrets checks its access with a SelfSubjectRulesReview, which every
+# authenticated account may create, so no rule for it is needed.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: alertmanager-ntfy-reader
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["flux-alerts-ntfy"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: alertmanager-ntfy-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: alertmanager-ntfy-reader
+subjects:
+  - kind: ServiceAccount
+    name: alertmanager-ntfy-reader
+    namespace: observability

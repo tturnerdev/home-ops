@@ -13,6 +13,11 @@ spec:
     - port: metrics
       path: /stats/prometheus
       honorLabels: true
+      # Envoy has thousands of series per route; the dashboards need these
+      metricRelabelings:
+        - action: keep
+          sourceLabels: [__name__]
+          regex: envoy_(cluster_upstream_rq_(total|xx|time_(bucket|sum|count)|timeout|retry)|cluster_upstream_cx_(active|connect_fail)|cluster_membership_(healthy|total)|http_downstream_(rq_(total|xx|active)|cx_active)|server_(live|memory_allocated|uptime))
   selector:
     matchLabels:
       app.kubernetes.io/component: proxy

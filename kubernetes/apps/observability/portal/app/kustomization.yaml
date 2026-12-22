@@ -1,0 +1,25 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./rules/platform.yaml
+  - ./rules/status.yaml
+configMapGenerator:
+  # Grafana's sidecar finds dashboards by this label, and puts them in the
+  # folder the annotation names
+  - name: portal-dashboards
+    files:
+      - ./dashboards/portal-apps.json
+      - ./dashboards/portal-cluster.json
+      - ./dashboards/portal-overview.json
+      - ./dashboards/portal-servers.json
+      - ./dashboards/portal-services.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+      annotations:
+        grafana_folder: Portal
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+generatorOptions:
+  disableNameSuffixHash: true

@@ -1,0 +1,64 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/monitoring.coreos.com/prometheusrule_v1.json
+# What the chart's own Kubernetes rules and Rook's Ceph rules leave out
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: portal-platform
+spec:
+  groups:
+    - name: portal-postgres
+      rules:
+        # CloudNativePG shows a replica that lost its stream as Ready, so
+        # nothing else says so
+        - alert: PostgresReplicaNotStreaming
+          expr: |
+            max by (namespace, pod) (cnpg_pg_replication_in_recovery)
+              > max by (namespace, pod) (cnpg_pg_replication_is_wal_receiver_up)
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Postgres replica {{ $labels.pod }} is not streaming"
+            description: "It has not followed the primary for 10 minutes, so its copy of the data is getting old."
+        - alert: PostgresReplicationLagging
+          expr: max by (namespace, pod) (cnpg_pg_replication_lag) > 300
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Postgres replica {{ $labels.pod }} is {{ $value | humanizeDuration }} behind"
+        - alert: PostgresWalArchiveFailing
+          expr: |
+            max by (namespace, pod) (cnpg_pg_stat_archiver_last_failed_time - cnpg_pg_stat_archiver_last_archived_time) > 1
+              and max by (namespace, pod) (cnpg_pg_replication_in_recovery) == 0
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Postgres {{ $labels.pod }} cannot archive its write-ahead log"
+            description: "Point-in-time recovery stops at the last archived file, and the volume fills up."
+        # The nightly jobs report their own failures; this one notices a job
+        # that did not run at all
+        - alert: DatabaseBackupOld
+          expr: |
+            time() - max by (namespace, cronjob) (
+              kube_cronjob_status_last_successful_time{namespace="database", cronjob=~".*backup.*"}
+            ) > 30 * 3600
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.cronjob }} last succeeded {{ $value | humanizeDuration }} ago"
+            description: "It should run every night."
+    - name: portal-flux
+      rules:
+        - alert: FluxResourceNotReady
+          expr: |
+            max by (kind, exported_namespace, name) (flux_resource_info{ready="False", suspended!="True"}) == 1
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Flux: {{ $labels.kind }} {{ $labels.name }} is not ready"
+            description: "It has not reconciled for 30 minutes (namespace {{ $labels.exported_namespace }})."
