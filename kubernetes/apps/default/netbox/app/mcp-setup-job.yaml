@@ -62,9 +62,10 @@ spec:
             - name: PYTHONDONTWRITEBYTECODE
               value: "1"
             # The pod network: the token works from the MCP server's pod (and
-            # any other pod), not through the gateways
+            # any other pod), not through the gateways. Twice, because NetBox
+            # sees a pod's IPv4 address in its IPv4-mapped IPv6 form.
             - name: NETBOX_MCP_ALLOWED_IPS
-              value: 10.42.0.0/16
+              value: "10.42.0.0/16,::ffff:10.42.0.0/112"
           envFrom:
             # SECRET_KEY, API_TOKEN_PEPPER_1 (hashes the token), DB_PASSWORD
             - secretRef:
