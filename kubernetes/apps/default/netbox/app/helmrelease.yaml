@@ -49,8 +49,8 @@ spec:
               # Space-separated. The probes below send the first as their Host
               # header; the MCP server (apps/mcp/netbox) calls the Service by
               # name. Any other Host is refused.
-              ALLOWED_HOSTS: "netbox.${SECRET_DOMAIN} netbox.default.svc.cluster.local"
-              CSRF_TRUSTED_ORIGINS: "https://netbox.${SECRET_DOMAIN}"
+              ALLOWED_HOSTS: "netbox.${SECRET_DOMAIN_2} netbox.${SECRET_DOMAIN} netbox.default.svc.cluster.local"
+              CSRF_TRUSTED_ORIGINS: "https://netbox.${SECRET_DOMAIN_2} https://netbox.${SECRET_DOMAIN}"
               # Database: the shared CloudNativePG cluster
               DB_HOST: "postgres-rw.database.svc.cluster.local"
               DB_PORT: "5432"
@@ -93,7 +93,7 @@ spec:
                     port: 8080
                     httpHeaders:
                       - name: Host
-                        value: "netbox.${SECRET_DOMAIN}"
+                        value: "netbox.${SECRET_DOMAIN_2}"
                   periodSeconds: 10
                   failureThreshold: 90
               readiness:
@@ -165,7 +165,11 @@ spec:
           gethomepage.dev/name: "NetBox"
           gethomepage.dev/icon: "netbox.svg"
           gethomepage.dev/description: "Network inventory and IPAM"
+        # Internal only: LAN DNS comes from unifi-dns, the certificate is the
+        # secondary domain's wildcard on envoy-internal. The primary-domain
+        # name goes once the new one is seen to answer.
         hostnames:
+          - "netbox.${SECRET_DOMAIN_2}"
           - "netbox.${SECRET_DOMAIN}"
         parentRefs:
           - name: envoy-internal
