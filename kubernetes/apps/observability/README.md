@@ -31,7 +31,7 @@ another edit.
 
 Alertmanager posts to the ntfy topic Flux already uses
 (`flux-system/flux-alerts-ntfy`, read through external-secrets). Critical
-alerts repeat every 4 hours, warnings every 12. A check that has not worked
+alerts repeat every 12 hours, warnings every 24. A check that has not worked
 once in 7 days raises no alert; the Services dashboard lists it.
 
 ## Sending an app's traces, metrics and logs

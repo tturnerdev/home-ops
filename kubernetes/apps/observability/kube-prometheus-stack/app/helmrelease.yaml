@@ -85,7 +85,7 @@ spec:
           group_by: ["alertname", "namespace", "client"]
           group_wait: 1m
           group_interval: 10m
-          repeat_interval: 12h
+          repeat_interval: 24h
           routes:
             # Watchdog always fires (it proves the pipeline works) and
             # InfoInhibitor only exists to mute info alerts
@@ -99,7 +99,7 @@ spec:
               matchers:
                 - severity = "critical"
               group_wait: 30s
-              repeat_interval: 4h
+              repeat_interval: 12h
         inhibit_rules:
           - source_matchers: ['severity = "critical"']
             target_matchers: ['severity =~ "warning|info"']
