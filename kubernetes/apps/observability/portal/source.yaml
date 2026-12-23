@@ -1,0 +1,20 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/source.toolkit.fluxcd.io/gitrepository_v1.json
+# The monitoring stack's own private repository: what the portal watches, and
+# in time the deployment itself. Flux reads it with a deploy key that opens
+# this one repository, read-only (source-key.sops.yaml).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: atrelix-monitor
+spec:
+  interval: 10m
+  url: ssh://git@github.com/atrelixtech/atrelix-monitor.git
+  ref:
+    branch: main
+  secretRef:
+    name: atrelix-monitor-deploy-key
+  # Only monitoring/ is applied from it; keep the artifact small
+  ignore: |
+    /*
+    !/monitoring/

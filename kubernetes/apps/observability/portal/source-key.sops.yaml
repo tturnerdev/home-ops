@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://kubernetesjsonschema.dev/v1.18.1-standalone-strict/secret-v1.json
+# Read-only deploy key of the private repository atrelix-monitor, used by source.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: atrelix-monitor-deploy-key
+stringData:
+  identity: ENC[AES256_GCM,data:Or4diLwQKUb/5O3Wnyqvsn+8NVVqZG18HKqBzWjs29O+ThrljE6a5L5POBiBBY1EQoU7e3LktfmPCkKjGHlJ893bg7vXsTMBrYyv36ZUIE1ZYWMCw/z8p0XEnmnMfOcqzOZogcvZ6pTbRKcQBSi1ttpBWnCW2fUVVzRxHiCID2K0VnvgslKnBOxcLOv7VPtXBLoB0qNQK22eLHGibWVtSUBp0j8lg7L6W0k9g8frLauSM0FAomxTVv5UXWRC/WQHG0HCzXSEMlvHrD49OOeDG5/q699cw+nQCKsZTtY9O468DfschpflPvNrDn57nI3UgIBxi8UHyR5o9Km6kQr/BmUbUCU0fhcMTs4V6Z4I4FjBmP60dIA2ZSFk8QKpmP/pQrov4jOiBTSEROyzznKhR/7okjeNVh6NmcLx+79Le5PML4VOK5iep0966UblF+TpvpGBpO+fVyPbM+cpPS6GRgxxiR6Md0mdzwZ++2LleTlffyRks58C3hLdFsznJB1RFqxKhGXh76p1LW9xsdZ1+AAKtErCRl5MRgOPCnTV1AA+4a8=,iv:muVuTEuFkYPLbDLU92gUW3PmdATNyyAqZZ0aV9bzbf8=,tag:LSuQmdqxEHX3ZZ9jUL3S4Q==,type:str]
+  identity.pub: ENC[AES256_GCM,data:cct2XF3RdvUo06Sr4eoO71TE+xyBeeEvq3h+Z0oEJnAp2VcPNyUYEh134OP5OVrmAjfNhdOwSBOLuVbqJGv/9RbDvG0AM7jj1/nner877yndKFkT7k06zgxbrnPBrbuHNiWWvbWE28x3hw==,iv:r7lOveoHb/AOOQIplvY7QKL2yExhNdIqPBcdvgWR7Qw=,tag:+CKOhTIL15NW+q4UQ9zOAQ==,type:str]
+  known_hosts: ENC[AES256_GCM,data:kqJLuJ0aR/cYCndoJ5dTs2lTmu2W/IlXB3cnaNBN1F+BRSqSw1p0nRLhCBmQVJLmstXpmApbm71wrR+zoAoashyiYBO/6UEtw7qsWBD414l6f+anFwn49VUoYcCU+tHzijNVGjWiy/zfFeQPoop5UdCJDZ0pC4vznLkTMmZwH9xge/uFAhOSyyv3l7wh3YNTIu+8kSJ73O1sfyi8HxVRYSE31uPn5dq0CS+Z+GRBSF/Aw+x4/kMl5rT2rDmHfeSyfpiuPYpDB2jTWNGkiV9V3GY2663XQJhnnu+0OVlLFXpGPrgazOZ83Qb37bR7QU+1uBN2mC1+8IerKINcYuT+wVVdsLLYrPbCXnRuwg6QYrx9dspBMCiMjNkLQkEAdTlFY10OF5+xevWbVDPVFK0HetijrmoshQ2WqnMFGOArZL/8Aje3NDfkKKw1ApWv3r1Xf/Q9rvyPxJzQ3CUVvKJnv0//WL6VDRcNMlbzInoyBkfKda7vOmIwfRnWe2eCRgEeEZhNj8LmzmLKcyh5/ElalYwoaw0NDCf8MqBtIPSVPczhZJg5O5eKHyy0NYXOu1UIFTyRVTH4ZDiabv6q0e6BZwSjRwzKf9hgqLwVJz2te3PjF9asJ3tO1Nfuiy4ztTfSI2XF1hstgFwYK3/CU+wBlN1nzMwpyIPms3jDYLQk/c7ziGNIdE99R14lvBmd4k2Pc2KTqdmqyw+1uV5bx/sI/qzXsZRx+8XDGkFNPrekPD4pMSJxk8Dp0Uyi2VoNudWSrUTfMpAFjwt8maGTvnOEYoEFG6UyhlAVIlI4Yy87rUWhkReL0oiGmZ0x/v/qJ5Z2Kc07QxgVaGm9G+1cyH3MlJ1XygF7QI2tHR61rWEPyW1f762wf5j4XUpbA4NMoIhhxDIVR1kvj82MMCOXsYhrZnzArAkawh7vR4K+j0JvMTxQmpPWd9j3oT1b41pUg43ETkgPLiUYkgPlksHCUBCTRH+P3QlwW4vNXLCjcVJTVYfWuSxSM/V4Cu3VuoVi0tNBDvC5o8PD9RRMMk7gntxdfQ3h3yJC8GaVlyDVhAjs8XWOeDPRPWjeyrIfCikqdHyRSierQguIG8BoiLs5,iv:/XJwk33jxqT2YQFFvf7X6xy+/jVyINOW7TjsGhb1PSE=,tag:uR77wRUNGOfjNMTXYNRYCg==,type:str]
+sops:
+  age:
+    - enc: |
+        -----BEGIN AGE ENCRYPTED FILE-----
+        YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBHS2phdWhvTXdWZVd4VUpV
+        cE8wM0puMHBpZmgvaXFwVWcyOUhkeThrY1Y0CkJvQ1ZpRlFxRDZ6dnVYdTE5N21j
+        S3hrbDZBMm5PN2dhRFNkM0UzdGxXb00KLS0tIHA0NnB2b0lQMlh6VDRRR05hZjVu
+        b0ZwSWNYdG5hY3BoT3hxTzhpZmRLRkkKY9zK1oMig9rZQDtsgkQfbOnJFhlPzjxa
+        si1yNZdi/0ENAKNk6ETgpOnJPW0CVoyxHcaJP7gmcpfIh9Xuk6b3YQ==
+        -----END AGE ENCRYPTED FILE-----
+      recipient: age10n5er0p64d5w7vqtj2shx82muqlcc7zmdx2yl70zn3l4ts8ah9zqf2s4ld
+  encrypted_regex: ^(data|stringData)$
+  lastmodified: "2026-12-23T20:58:18Z"
+  mac: ENC[AES256_GCM,data:/AV9oyYdIeTfa+ckrqPtMII0IRsTRQoO/uAoDn9tjfX+GUPMLpBaizKny83DviHDsU7UsEtpmHd6s9dEykkhhLs92d74XeRCeIsgWYn6e4MkosckwOTnnI6VdiT/pT/MTpE2JBISAKOCc8a2Jwby4RCbhux9jz9OPOKe/8G0nPc=,iv:XhFKT1KOhXTT30MjQuXf68Ruqa2ANG09LIYhREHjIgU=,tag:0bM/EMHq3H4+Q99qAQyGLw==,type:str]
+  mac_only_encrypted: true
+  version: 3.13.3
