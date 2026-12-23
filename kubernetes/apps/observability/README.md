@@ -34,6 +34,10 @@ Alertmanager posts to the ntfy topic Flux already uses
 alerts repeat every 12 hours, warnings every 24. A check that has not worked
 once in 7 days raises no alert; the Services dashboard lists it.
 
+Critical alerts also go out by email, through the relay n8n uses
+(`kube-prometheus-stack/app/email-secret.yaml`). The subject starts with
+`[Monitoring]`. Warnings stay on ntfy.
+
 ## Sending an app's traces, metrics and logs
 
 OTLP, without a key, from inside the cluster or the LAN and VPN only:
