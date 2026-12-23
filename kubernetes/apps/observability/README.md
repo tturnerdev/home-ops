@@ -17,10 +17,10 @@ read one stack:
 ## Where things are
 
 This repository is public, so it holds only what is generic. Whatever names a
-machine, a site or a client is in the private companion repository
-`home-ops-working-and-docs`, directory `monitoring/`: scrape targets, checks,
-host and app alert rules, and the dashboards about them. `portal/ks.yaml`
-applies both. To watch something new, start with the README there.
+machine, a site or a client is in the private repository `atrelix-monitor`,
+directory `monitoring/`: scrape targets, checks, host and app alert rules, and
+the dashboards about them. `portal/ks.yaml` applies both. To watch something
+new, start with the README there.
 
 `portal/app/rules/status.yaml` boils every check down to one series,
 `portal:up{name, check, kind, client}`. Homepage, the dashboards and the

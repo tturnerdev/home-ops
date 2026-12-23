@@ -28,10 +28,10 @@ spec:
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
 # What it watches: the machines, sites and services by name, their alert rules
-# and the dashboards about them. They live in the private companion repository
-# home-ops-working-and-docs, directory monitoring/, which Flux reads as the
-# GitRepository home-ops-working (apps/infra/atlas/source.yaml). Its README
-# says how to add a machine or a check.
+# and the dashboards about them. They live in the private repository
+# atrelix-monitor, directory monitoring/, which Flux reads as the GitRepository
+# of the same name (source.yaml). Its README says how to add a machine or a
+# check.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -49,8 +49,8 @@ spec:
   retryInterval: 2m
   sourceRef:
     kind: GitRepository
-    name: home-ops-working
-    namespace: infra
+    name: atrelix-monitor
+    namespace: *namespace
   targetNamespace: *namespace
   timeout: 5m
   wait: false

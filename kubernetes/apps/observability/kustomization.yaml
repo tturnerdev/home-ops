@@ -4,7 +4,7 @@
 # Tempo feed Grafana, and Homepage (apps/default/homepage) shows the summary.
 # Everything here is generic on purpose. Whatever names a host, a site or a
 # client (scrape targets, checks, some dashboards) lives in the private
-# companion repository and is applied by portal/ks.yaml. See README.md.
+# repository atrelix-monitor and is applied by portal/ks.yaml. See README.md.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: observability
@@ -19,4 +19,5 @@ resources:
   - ./tempo/ks.yaml
   - ./alloy/ks.yaml
   - ./grafana/ks.yaml
+  - ./portal/source.yaml
   - ./portal/ks.yaml
