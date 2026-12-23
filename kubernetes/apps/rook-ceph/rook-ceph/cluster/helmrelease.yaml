@@ -28,6 +28,13 @@ spec:
     monitoring:
       enabled: true
       createPrometheusRules: true
+      prometheusRuleOverrides:
+        # These report the disks of every machine Prometheus reads, Ceph or
+        # not. The host rules (DiskSpaceLow, DiskSpaceCritical) cover them all.
+        CephNodeDiskspaceWarning:
+          disabled: true
+        CephNodeRootFilesystemFull:
+          disabled: true
     toolbox:
       enabled: true
     route:

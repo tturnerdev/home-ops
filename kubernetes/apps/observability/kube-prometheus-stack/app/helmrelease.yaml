@@ -103,7 +103,11 @@ spec:
         inhibit_rules:
           - source_matchers: ['severity = "critical"']
             target_matchers: ['severity =~ "warning|info"']
-            equal: ["alertname", "namespace", "name"]
+            equal: ["alertname", "namespace", "name", "persistentvolumeclaim"]
+          # One message per disk: critical takes the place of low
+          - source_matchers: ['alertname = "DiskSpaceCritical"']
+            target_matchers: ['alertname = "DiskSpaceLow"']
+            equal: ["host", "disk"]
           - source_matchers: ['alertname = "CheckDown"', 'kind =~ "Server|Network device"']
             target_matchers: ['alertname = "TargetDown"', 'job =~ "node-exporter|cadvisor|snmp"']
           # With the line down, nothing outside the building answers
