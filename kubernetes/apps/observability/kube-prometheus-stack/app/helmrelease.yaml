@@ -70,6 +70,7 @@ spec:
         secrets:
           - alertmanager-ntfy
           - alertmanager-email
+          - alertmanager-heartbeat
         storage:
           volumeClaimTemplate:
             spec:
@@ -94,11 +95,18 @@ spec:
           group_interval: 10m
           repeat_interval: 24h
           routes:
-            # Watchdog always fires (it proves the pipeline works) and
+            # Watchdog always fires. It goes out every minute to a machine
+            # outside the house, which raises the alarm when it stops coming
+            - receiver: heartbeat
+              matchers:
+                - alertname = "Watchdog"
+              group_wait: 0s
+              group_interval: 1m
+              repeat_interval: 50s
             # InfoInhibitor only exists to mute info alerts
             - receiver: "null"
               matchers:
-                - alertname =~ "Watchdog|InfoInhibitor"
+                - alertname = "InfoInhibitor"
             - receiver: "null"
               matchers:
                 - severity =~ "info|none"
@@ -137,6 +145,10 @@ spec:
             target_matchers: ['alertname = "TargetDown"', 'job = "node-exporter"', 'namespace = ""']
         receivers:
           - name: "null"
+          - name: heartbeat
+            webhook_configs:
+              - url_file: /etc/alertmanager/secrets/alertmanager-heartbeat/url
+                send_resolved: false
           # ntfy turns the webhook's JSON into a message with these Go
           # templates (the same mechanism as Flux's provider)
           - name: ntfy
