@@ -47,6 +47,7 @@ prometheus:
   enabled: true
   serviceMonitor:
     enabled: true
+    interval: 30s
     trustCRDsExist: true
 rollOutCiliumPods: true
 routingMode: native

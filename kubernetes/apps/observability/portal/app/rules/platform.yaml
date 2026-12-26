@@ -51,6 +51,21 @@ spec:
           annotations:
             summary: "{{ $labels.cronjob }} last succeeded {{ $value | humanizeDuration }} ago"
             description: "It should run every night."
+    - name: portal-kubernetes
+      rules:
+        # The chart's rule with a 3-minute window instead of 1, since the API
+        # server is read once a minute
+        - alert: KubeAggregatedAPIErrors
+          expr: |
+            sum by (instance, name, reason) (
+              increase(aggregator_unavailable_apiservice_total{job="apiserver"}[3m])
+            ) > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Kubernetes API {{ $labels.name }} keeps failing"
+            description: "{{ $labels.instance }} has reported it as unavailable for 10 minutes ({{ $labels.reason }})."
     - name: portal-flux
       rules:
         - alert: FluxResourceNotReady

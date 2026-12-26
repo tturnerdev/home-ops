@@ -27,6 +27,7 @@ spec:
       tag: v20.2.4 # Tentacle (>= 20.2.2 required with readAffinity); forward-only
     monitoring:
       enabled: true
+      interval: 30s
       createPrometheusRules: true
       prometheusRuleOverrides:
         # These report the disks of every machine Prometheus reads, Ceph or

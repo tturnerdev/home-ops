@@ -59,6 +59,9 @@ spec:
         # CheckDown (../../portal) reports a node after 3 minutes, not 15
         KubeNodeNotReady: true
         KubeNodeUnreachable: true
+        # Counts over 1 minute, too short for the API server's pace below.
+        # ../../portal has it with a longer window.
+        KubeAggregatedAPIErrors: true
 
     alertmanager:
       alertmanagerSpec:
@@ -243,6 +246,17 @@ spec:
         limits:
           memory: 512Mi
 
+    # Kubernetes reporting on itself is over half of all metrics, so it is read
+    # less often than the chart would. No slower than 2 minutes, ever: after 5
+    # minutes without a reading Prometheus treats a value as gone.
+    kubelet:
+      serviceMonitor:
+        # The chart's default is 10s
+        cAdvisorInterval: 30s
+    kubeApiServer:
+      serviceMonitor:
+        interval: 60s
+
     # Cilium replaces kube-proxy (talos/patches/controller/cluster.yaml)
     kubeProxy:
       enabled: false
@@ -253,10 +267,15 @@ spec:
       service:
         selector: &controllerManager
           k8s-app: kube-controller-manager
+      serviceMonitor:
+        interval: 60s
     kubeScheduler:
       service:
         selector:
           k8s-app: kube-scheduler
+      serviceMonitor:
+        interval: 60s
+    # Stays at 30s: one of its alerts counts over 2 minutes
     kubeEtcd:
       service:
         selector: *controllerManager
