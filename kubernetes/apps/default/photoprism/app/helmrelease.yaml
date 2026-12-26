@@ -92,7 +92,7 @@ spec:
             # before merging (../README.md).
             image:
               repository: docker.io/photoprism/photoprism
-              tag: 261029@sha256:9409cf8e5a6ebcbe3170d14537556cbc20997aaa307096d6eeedbfc5eeef6719
+              tag: 261223@sha256:36c7e41be3a4acb6270e69c47613520cb3a6fd3938c118291d3c3203404bfb46
               pullPolicy: IfNotPresent
             # Skip the image's s6 /init entrypoint, which needs root, and run
             # the server directly as uid 568, as PhotoPrism's own Helm chart
