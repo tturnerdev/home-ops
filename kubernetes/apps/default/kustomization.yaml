@@ -37,3 +37,4 @@ resources:
   - ./immich/ks.yaml
   - ./agent-trust/ks.yaml
   - ./netbox/ks.yaml
+  - ./atrelix-connect/ks.yaml

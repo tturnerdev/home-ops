@@ -1,0 +1,196 @@
+# Atrelix Connect
+
+Remote support: a web portal for technicians, a relay that every agent and
+every technician's program connects to, and the Windows client package the
+portal hands out. One process, one container, one volume. Portal at
+`connect.${SECRET_DOMAIN_2}`, relay at `relay.connect.${SECRET_DOMAIN_2}:8041`.
+
+## Shape
+
+- One app-template pod, one container (`ghcr.io/atrelixtech/atrelix-connect`,
+  private, pulled with `ghcr-pull`): non-root (uid 10001), read-only root fs,
+  no capabilities. **Single replica, `strategy: Recreate`**: the live sessions
+  are in the process and the database is a SQLite file on an RWO volume. A
+  new version ends every live session for the seconds the restart takes;
+  agents reconnect by themselves.
+- Two doors, and they are different:
+
+  | Port | What | How it is reached |
+  |------|------|-------------------|
+  | 8080 | Portal and API (plain HTTP, WebSocket for the live pages) | HTTPRoute on `envoy-external`; from the internet through the cloudflared tunnel, on the LAN straight to the gateway |
+  | 8041 | Relay (its own TLS, pinned by every client to this installation's key) | `Service` of type LoadBalancer at **10.13.38.95** (Cilium LB-IPAM + L2); from the internet through one forwarded port on the UniFi gateway |
+
+  The relay is not HTTP, so neither the gateways nor the tunnel can front
+  it. Same model as `../rustdesk`.
+- PVC `atrelix-connect` (10Gi, ceph-block) at `/data`: see *Data and backup*.
+- `networkpolicy.yaml`: port 8080 takes connections from `envoy-external`'s
+  proxies only, port 8041 from everybody.
+
+## Who the visitor is
+
+The server limits sign-in attempts per address, writes the address into its
+audit log, and a Bridge activation "for me" admits it. Behind the gateways the
+address comes from `X-Forwarded-For`, which Envoy appends to:
+
+- from the internet: `<visitor>, <cloudflared pod>` (two proxies);
+- on the LAN: `<visitor>` (one proxy; DSR keeps the real source address).
+
+`Atrelix__ReverseProxy__Count: "2"` says how far back to go at most, and
+`Atrelix__ReverseProxy__Networks: "10.42.0.0/16"` (the pod network) says whose
+word counts, so going back stops at the first address that is no proxy. A LAN
+visitor that writes its own `X-Forwarded-For` is still recorded with its real
+address. If the pod network ever changes, change that value with it: a list
+that cannot be read keeps the server from starting, and one that no longer
+matches makes every visitor the gateway's pod.
+
+## Name resolution and WAN exposure
+
+Split horizon, same model as the other `${SECRET_DOMAIN_2}` apps.
+
+**Portal, `connect.${SECRET_DOMAIN_2}`**
+
+- LAN: unifi-dns publishes the HTTPRoute's host as a CNAME to
+  `external.${SECRET_DOMAIN}`, once the route lets it (*The switch*).
+- WAN: a proxied CNAME in Cloudflare to `<tunnel-id>.cfargotunnel.com`, kept by
+  hand, plus the hostname rule in
+  `../../network/external/cloudflared/configs/config.yaml`.
+
+**Relay, `relay.connect.${SECRET_DOMAIN_2}`**
+
+- LAN: `dnsendpoint.yaml`, an A record to 10.13.38.95.
+- WAN, kept by hand:
+  1. Cloudflare DNS, zone of `${SECRET_DOMAIN_2}`: `A relay.connect → <WAN IP>`,
+     **DNS only (gray cloud)**. A proxied record carries HTTP only and breaks
+     the relay.
+  2. UniFi Network → Port Forwarding: `TCP 8041 → 10.13.38.95:8041`.
+
+  If the WAN address changes, the A record has to follow, or no agent outside
+  the LAN finds the relay.
+
+The relay's name is written into every installer, and an installed agent keeps
+asking for it. Never change `Atrelix__Relay__Host` on a running installation:
+move the DNS record instead.
+
+## The switch
+
+`connect.${SECRET_DOMAIN_2}` is not a new name: since 2024 it has been a
+DNS-only CNAME to the hosted remote-support service that Connect replaces.
+Until the owner says so, the name keeps leading there for everybody:
+
+- the route carries `external-dns.kubernetes.io/controller: none`, so unifi-dns
+  makes no LAN record for it (without that line LAN computers would land on
+  the new portal as soon as the route exists);
+- the public record in Cloudflare is left alone.
+
+The server can be tested completely before that, by address:
+
+```sh
+curl --resolve connect.<domain>:443:10.13.38.84 https://connect.<domain>/api/health
+```
+
+(a browser needs the same in its hosts file), and the relay by its own name,
+which is new.
+
+The switch itself, in this order:
+
+1. Cloudflare: change the `connect` record to a proxied CNAME to
+   `<tunnel-id>.cfargotunnel.com` (the target the other tunnel hostnames of
+   the zone have).
+2. Remove the `external-dns.kubernetes.io/controller: none` line from the
+   route in `app/helmrelease.yaml`, and add the Homepage tile in its place:
+
+   ```yaml
+   gethomepage.dev/enabled: "true"
+   gethomepage.dev/group: "Atrelix"
+   gethomepage.dev/name: "Connect"
+   gethomepage.dev/icon: "mdi-remote-desktop"
+   gethomepage.dev/description: "Remote support"
+   ```
+
+Back: put the old CNAME target back (DNS only) and restore the line.
+
+## The first start
+
+The first administrator is `admin`. `app/secret.sops.yaml` holds its password
+(`Atrelix__InitialAdminPassword`), which the server reads once, while its
+database has no users:
+
+```sh
+sops -d kubernetes/apps/default/atrelix-connect/app/secret.sops.yaml
+```
+
+Once, after the first start:
+
+1. Check that the pod got the tracker's addresses. The Secret is optional for
+   the server, and a pod that started before the Secret existed runs without
+   a tracker until it is restarted:
+
+   ```sh
+   kubectl exec -n default deploy/atrelix-connect -- sh -c 'echo ${#SENTRY_DSN}'   # a number above 0
+   kubectl rollout restart -n default deploy/atrelix-connect                       # only if it says 0
+   ```
+2. Sign in at the portal as `admin`, change the password, and switch on a
+   one-time password for the account. Until the switch the portal is reached
+   by address (*The switch*).
+3. **Copy the instance key off the cluster** (next section) before the first
+   agent is installed.
+
+**The image** is built by the workflow "Server image" of the product's
+repository on every push that changes the product, with
+`CLIENT_SELF_CONTAINED=true`, and pushed to the private package. The run's
+summary names the tag (`sha-<short commit>`) and the digest that
+`app/helmrelease.yaml` pins (*Upgrading*).
+
+## Data and backup
+
+Everything is in the claim, at `/data`:
+
+| File | What it is | If it is lost |
+|------|------------|---------------|
+| `instance-key.pem` | The installation's private key. Every installed agent and every technician's program is pinned to its public half | **Every agent refuses the server.** There is no way back but to install each agent again |
+| `Session.db` (+ `-wal`, `-shm`) | The database: sessions and their history, users, roles, the audit log, settings | Everything the portal shows |
+| `Keys/` | The keys that protect sign-in cookies | Everybody is signed out once |
+| `Toolbox/` | The shared toolbox | The uploaded tools |
+| `Logs/` | The server's log file | History only |
+
+The claim is not backed up by anything in the cluster yet. Until a job
+exists, at least keep the instance key somewhere else:
+
+```sh
+kubectl exec -n default deploy/atrelix-connect -- cat /data/instance-key.pem
+```
+
+That file is the identity of the installation: treat it like a private key
+of a certificate authority. A copy of the three database files taken while
+the server writes may not be a database; a backup job has to use SQLite's own
+backup or stop the pod.
+
+## Monitoring
+
+Logs and metrics go to the collector in `observability`
+(`Atrelix__Telemetry__Otlp__Endpoint`), errors to the tracker's three projects
+(`atrelix-connect-server`, `-client`, `-browser`), whose addresses come from
+1Password as the Secret `atrelix-connect-reporting` (`SENTRY_DSN`,
+`SENTRY_BROWSER_DSN`, `Atrelix__Telemetry__Sentry__ClientDsn`;
+`app/externalsecret-reporting.yaml`). Agents, technicians' programs and the portal's pages
+report through the server, never to the stack themselves. The environment is
+`production`, which is what the stack's alerts for this app go by. The
+dashboard and the rules live in the monitoring repository
+(`monitoring/app/atrelix-connect`).
+
+Health: `GET /api/health` (200, or 503 with the failed check: `database`,
+`relay`). The probes use it.
+
+## Upgrading
+
+Set the new tag and digest. Back up first: when a new version starts it adds
+the tables and columns it brings, in place, and there is no way down. A
+database a newer version has written to is not for an older one.
+
+A restart cuts the sessions in progress and signs nobody out. An agent tries
+again 2 seconds after it lost the relay and waits longer after every attempt
+that fails, up to 30 minutes: after a short restart the agents are back within
+seconds. A client that connects with an older version is offered the new one
+and upgrades when the person at the machine agrees; an upgrade never changes
+the instance key, so nothing has to be installed again. The product's
+`docs/DEPLOYMENT.md`, "Upgrading", lists what each version changes.

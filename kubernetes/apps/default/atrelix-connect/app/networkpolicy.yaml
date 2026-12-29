@@ -1,0 +1,41 @@
+---
+# Who reaches which port of the pod.
+#
+# 8080 (portal and API): envoy-external's proxies only. The server takes a
+# visitor's address from X-Forwarded-For when the request comes from the pod
+# network (Atrelix__ReverseProxy__Networks in helmrelease.yaml), and its
+# sign-in limits, its audit log and a Bridge activation "for me" go by that
+# address. Any other pod that could reach the port could name any address it
+# likes; this keeps them out.
+# 8041 (relay): everybody. Agents and technicians' programs connect to it from
+# the internet and the LAN through the LoadBalancer address; the relay has its
+# own TLS and its own limits.
+# Egress stays open: the server sends mail, calls webhooks and reads a SAML
+# identity provider's metadata.
+# Kubelet probes still get through: with the host firewall off, Cilium always
+# allows traffic from the pod's own node (allow-localhost).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: atrelix-connect
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: atrelix-connect
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080
+      from:
+        # One entry, both selectors: envoy-external's pods in network
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: network
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: envoy-external
+    - ports:
+        - protocol: TCP
+          port: 8041

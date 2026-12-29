@@ -33,6 +33,11 @@ ingress:
   # apps/default/agent-portal/README.md)
   - hostname: "agent.${SECRET_DOMAIN_2}"
     service: *svc
+  # Atrelix Connect's portal (remote support). Its relay is raw TCP with its
+  # own TLS on its own VIP and cannot ride the tunnel
+  # (apps/default/atrelix-connect/README.md)
+  - hostname: "connect.${SECRET_DOMAIN_2}"
+    service: *svc
   # Short links (Shlink) on the third domain, served at its apex
   - hostname: "${SECRET_DOMAIN_3}"
     service: *svc

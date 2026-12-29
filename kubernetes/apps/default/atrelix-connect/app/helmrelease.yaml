@@ -1,0 +1,223 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: atrelix-connect
+  namespace: default
+spec:
+  interval: 30m
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 3
+  install:
+    createNamespace: true
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  uninstall:
+    keepHistory: false
+  values:
+    controllers:
+      atrelix-connect:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        # One replica only: the live sessions are in this process, and the
+        # database is a SQLite file on an RWO volume. A second pod would be a
+        # second server that agents cannot tell from the first. Recreate also
+        # means a new version ends every live session for the seconds the
+        # restart takes; agents reconnect by themselves.
+        strategy: Recreate
+        containers:
+          app:
+            image:
+              # Atrelix Connect: remote support (the portal, its API and the
+              # relay in one process, with the Windows client package the
+              # portal hands out). Private package, built by the workflow of
+              # the product's repository with CLIENT_SELF_CONTAINED=true, so
+              # that the client starts on a machine without the .NET Desktop
+              # Runtime. The tag names the commit the image was built from.
+              # Digest-pinned; Renovate cannot read the private package, bump
+              # by hand (README, "Upgrading").
+              repository: ghcr.io/atrelixtech/atrelix-connect
+              tag: sha-3ea0e42@sha256:4c0288b3164a32b75bd18859a62aa212b994dbd44ada552267ac31cee5615c92
+              pullPolicy: IfNotPresent
+            env:
+              TZ: America/Los_Angeles
+              ASPNETCORE_ENVIRONMENT: Production
+              # The address people and scripts use. An https address here is
+              # what marks the sign-in cookie Secure: Envoy ends TLS and hands
+              # the server plain HTTP.
+              Atrelix__WebServerAddressableUri: "https://connect.${SECRET_DOMAIN_2}"
+              # The name agents and technicians' programs reach the relay by.
+              # It is written into every installer, and an installed agent
+              # keeps asking for it: changing it means installing agents
+              # again. A name of its own, so that the relay can move one day
+              # by changing one DNS record.
+              Atrelix__Relay__Host: "relay.connect.${SECRET_DOMAIN_2}"
+              Atrelix__Relay__Port: "8041"
+              # Who the visitor is. Two proxies stand in front of the portal
+              # for a visitor from the internet (cloudflared, then
+              # envoy-external), one for a visitor on the LAN (envoy-external
+              # alone). Envoy appends the address it saw to X-Forwarded-For,
+              # so the server gets "<visitor>, <tunnel pod>" or "<visitor>".
+              # Count says how far back to go at most; Networks says whose
+              # word counts (the pod network, where both proxies live), so
+              # going back stops at the first address that is no proxy and a
+              # LAN visitor cannot name another address in a header of its
+              # own. networkpolicy.yaml keeps every other pod away from the
+              # port. Without these two, every visitor from the internet
+              # would be the tunnel pod: one sign-in allowance for all of
+              # them, and the tunnel's address in the audit log.
+              ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+              Atrelix__ReverseProxy__Count: "2"
+              Atrelix__ReverseProxy__Networks: "10.42.0.0/16"
+              # Cloudflare takes at most 100 MB in one upload on this plan;
+              # the server's own default (512) would promise more than
+              # arrives.
+              Atrelix__Toolbox__MaxFileMegabytes: "100"
+              # What it reports about itself (observability/README.md): logs
+              # and metrics to the collector, errors to the tracker. This is
+              # the production installation, and the stack's alerts go by
+              # that name. The server runs the same with nothing listening.
+              Atrelix__Telemetry__Otlp__Endpoint: "http://alloy.observability.svc.cluster.local:4317"
+              Atrelix__Telemetry__Otlp__Protocol: grpc
+              Atrelix__Telemetry__Environment: production
+            envFrom:
+              # Atrelix__InitialAdminPassword: the password of the first
+              # administrator, "admin". Read once, while the database has no
+              # users; the server does not start without it then. README,
+              # "The first start".
+              - secretRef:
+                  name: atrelix-connect-secret
+              # The tracker's projects: SENTRY_DSN (the server),
+              # SENTRY_BROWSER_DSN (the portal's pages) and
+              # Atrelix__Telemetry__Sentry__ClientDsn (agents and technicians'
+              # programs, which report through the server). The server runs
+              # without them, and reports no errors to the tracker until they
+              # exist.
+              - secretRef:
+                  name: atrelix-connect-reporting
+                  optional: true
+            probes:
+              # /api/health answers 200 while the database answers and the
+              # relay accepts connections, 503 with the failed check
+              # otherwise. No sign-in, no audit entry.
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: &port 8080
+                  periodSeconds: 30
+                  timeoutSeconds: 6
+                  failureThreshold: 3
+              readiness: *probes
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: *port
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  # A new version migrates the database before it listens
+                  failureThreshold: 36
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 50m
+                memory: 256Mi
+              limits:
+                memory: 1536Mi
+    defaultPodOptions:
+      # The server never calls the Kubernetes API
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        # The image's `connect` user. fsGroup makes the claim writable for it.
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
+    service:
+      app:
+        # The portal and the API, for envoy-external only (networkpolicy.yaml)
+        controller: atrelix-connect
+        ports:
+          http:
+            port: *port
+      relay:
+        controller: atrelix-connect
+        type: LoadBalancer
+        annotations:
+          # Own LB IP (Cilium LB-IPAM + L2 announcement): the relay speaks
+          # its own TLS, pinned by every client to this installation's key,
+          # so neither the HTTP gateways nor the cloudflared tunnel can front
+          # it. The UniFi port forward and the LAN DNS record
+          # (dnsendpoint.yaml) both target this address.
+          lbipam.cilium.io/ips: 10.13.38.95
+        # Cilium's LB runs in DSR mode, so the relay sees the real address of
+        # whoever connects even when the pod lives on another node. Its limit
+        # on connections that are not admitted yet is per address, and the
+        # address is what a session's history records.
+        externalTrafficPolicy: Cluster
+        ports:
+          relay:
+            port: 8041
+            protocol: TCP
+    route:
+      app:
+        # Public DNS: proxied CNAME in the zone -> <tunnel-id>.cfargotunnel.com,
+        # kept by hand (the cloudflare external-dns domain filter excludes this
+        # zone), plus the cloudflared ingress rule.
+        # LAN DNS: unifi-dns publishes this host as a CNAME to external.<domain>
+        # (the Gateway's target annotation), the alias that points at
+        # envoy-external.
+        # TLS: the secondary-domain wildcard on envoy-external's https listener.
+        # The portal's pages are live over a WebSocket (/_blazor): upgrades are
+        # on by default, and the Gateways' BackendTrafficPolicy disables the
+        # request and stream-idle timeouts.
+        annotations:
+          # UNTIL THE SWITCH (README, "The switch"): no DNS record from either
+          # controller. The name still leads to the hosted service it has
+          # pointed at since 2024, on the LAN as everywhere else, and a UniFi
+          # record would take it away from LAN computers the moment this
+          # route exists. Tests reach the route by address
+          # (curl --resolve). Remove this line at the switch, and give the
+          # route its Homepage tile then (README): a tile now would lead to
+          # the hosted service.
+          external-dns.kubernetes.io/controller: none
+        hostnames:
+          - "connect.${SECRET_DOMAIN_2}"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+            sectionName: https
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *port
+    persistence:
+      data:
+        existingClaim: atrelix-connect
+        globalMounts:
+          - path: /data
+      tmp:
+        # The root file system is read-only: the .NET runtime keeps its
+        # diagnostic pipes here, and the web server its temporary files
+        type: emptyDir
+        globalMounts:
+          - path: /tmp

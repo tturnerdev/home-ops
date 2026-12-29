@@ -1,0 +1,15 @@
+---
+# Everything that makes the installation itself: the instance key every
+# installed agent is pinned to, the SQLite database, the keys that protect
+# sign-in cookies, the shared toolbox and the log file. See ../README.md,
+# "Data and backup", before touching this claim.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: atrelix-connect
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: ceph-block

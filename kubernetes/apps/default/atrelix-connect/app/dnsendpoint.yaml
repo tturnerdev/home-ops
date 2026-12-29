@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/externaldns.k8s.io/dnsendpoint_v1alpha1.json
+# LAN half of the relay's split-horizon name. unifi-dns (sources crd+ingress,
+# domain filter includes ${SECRET_DOMAIN_2}) publishes this A record to the
+# UniFi gateway, so computers on the LAN reach the relay's LoadBalancer IP
+# directly. The public record (A -> WAN IP, DNS only, never proxied: the relay
+# is not HTTP) is kept in Cloudflare, like the other names on this domain; see
+# ../README.md.
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: atrelix-connect-relay
+spec:
+  endpoints:
+    - dnsName: "relay.connect.${SECRET_DOMAIN_2}"
+      recordType: A
+      targets: ["10.13.38.95"]
