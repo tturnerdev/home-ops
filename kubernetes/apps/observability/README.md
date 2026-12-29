@@ -63,6 +63,12 @@ Most SDKs need three variables: `OTEL_EXPORTER_OTLP_ENDPOINT`,
 `OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=production`.
 
 What an app writes to its console needs nothing: Alloy reads it from every pod.
+It is stored as it stands, so an app has to leave a secret out where it writes
+the line, not only in its SDK or exporter.
+
+The gateway writes down every address it is asked for. One of a signing link is
+a key to a document, so Alloy takes the token out of the lines about Sign
+(`stage.match` in `loki.process "pods"`, `alloy/app/config/config.alloy`).
 
 ## Sending an app's errors
 

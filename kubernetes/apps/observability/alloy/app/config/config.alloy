@@ -118,6 +118,29 @@ loki.source.file "pods" {
 loki.process "pods" {
 	stage.cri { }
 
+	// The gateway writes down every address as it is, and one of a signing link is
+	// a key: whoever has it can open and sign the document. Sign takes the token
+	// out of everything it reports itself, so it goes out here as well.
+	stage.match {
+		selector = "{namespace=\"network\"} |= \"\\\":authority\\\":\\\"sign.\""
+
+		stage.replace {
+			expression = "(?i)(?:/|%2F)(?:sign|d|direct|report|share|token|invite|decline|confirmation|verify-email|reset-password|verify/email)(?:/|%2F)([^/?&#%\"\\s]+)"
+			replace    = ":token"
+		}
+
+		stage.replace {
+			expression = "(?i)[?&](?:[^=&\"\\s]*(?:token|secret|passw|credential|signature)[^=&\"\\s]*|code|state)=([^&\"\\s]+)"
+			replace    = ":hidden"
+		}
+
+		// The same as a field of a parameter in JSON
+		stage.replace {
+			expression = "(?i)%22[a-z_]*(?:token|secret|passw|credential|signature)[a-z_]*%22(?:%3A|:)%22([^\"&\\s]+?)%22"
+			replace    = ":hidden"
+		}
+	}
+
 	// A level label when the line says so in a form worth trusting
 	stage.regex {
 		expression = "(?i)(?:\"?level\"?\\s*[=:]\\s*\"?|^\\S*\\s*\\[?)(?P<level>trace|debug|info|warn|warning|error|err|fatal|critical|panic)\\b"
