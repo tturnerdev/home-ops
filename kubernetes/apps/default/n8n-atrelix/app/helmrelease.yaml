@@ -76,6 +76,11 @@ spec:
               N8N_DIAGNOSTICS_ENABLED: "false"
               N8N_HIRING_BANNER_ENABLED: "false"
               N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+              # Metrics: which workflow failed, and how often
+              N8N_METRICS: "true"
+              N8N_METRICS_INCLUDE_MESSAGE_EVENT_BUS_METRICS: "true"
+              N8N_METRICS_INCLUDE_WORKFLOW_ID_LABEL: "true"
+              N8N_METRICS_INCLUDE_WORKFLOW_NAME_LABEL: "true"
               # Deliberately NO EXECUTIONS_TIMEOUT* overrides: the default (-1)
               # lets multi-week waiting executions run to completion
               # Database
@@ -146,6 +151,20 @@ spec:
         ports:
           http:
             port: 5678
+    serviceMonitor:
+      app:
+        serviceName: n8n-atrelix
+        endpoints:
+          - port: http
+            scheme: http
+            path: /metrics
+            interval: 1m
+            scrapeTimeout: 10s
+            # What the alert about failed workflows needs, and nothing else
+            metricRelabelings:
+              - action: keep
+                sourceLabels: [__name__]
+                regex: n8n_(workflow_(failed|success)_total|active_workflow_count|process_start_time_seconds|version_info)
     route:
       app:
         # Public DNS: manual proxied CNAME in the zone -> <tunnel-id>.cfargotunnel.com
