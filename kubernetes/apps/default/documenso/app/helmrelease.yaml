@@ -75,6 +75,7 @@ spec:
               OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy.observability.svc.cluster.local:4318"
               OTEL_SERVICE_NAME: "atrelix-sign"
               OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=production"
+              SENTRY_ENVIRONMENT: "production"
               # The image sets no NODE_ENV, and then the log is text for people
               INTERNAL_FORCE_JSON_LOGGER: "true"
             envFrom:
@@ -82,6 +83,10 @@ spec:
                   name: documenso-app-secret
               - secretRef:
                   name: documenso-ext-secret
+              # SENTRY_DSN, SENTRY_BROWSER_DSN; the app runs without them, too
+              - secretRef:
+                  name: documenso-reporting
+                  optional: true
             probes:
               startup:
                 enabled: true

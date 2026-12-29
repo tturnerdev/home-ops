@@ -117,12 +117,12 @@ Notes:
   mounted into the app pod.
 - **`strategy: RollingUpdate`** because the app ignores SIGTERM and the
   default Recreate strategy caused ~5 min outages per rollout.
-- **Traces and logs**: one trace per request and background job goes to
-  Grafana (service `atrelix-sign`), and the log is JSON with the
+- **Errors, traces and logs**: errors of the server and of the pages go to
+  GlitchTip, projects "Atrelix Sign Server" and "Atrelix Sign Web", and a
+  new one is announced on ntfy. One trace per request and background job
+  goes to Grafana (service `atrelix-sign`), and the log is JSON with the
   `trace_id`. How it works, and what is never sent, is under "Monitoring"
-  in the fork's `ATRELIX-CUSTOMIZATIONS.md`. The same build can report
-  errors to GlitchTip once `SENTRY_DSN`, `SENTRY_BROWSER_DSN` and
-  `SENTRY_ENVIRONMENT` are set.
+  in the fork's `ATRELIX-CUSTOMIZATIONS.md`.
 - **The visitor's address** in the audit log and on the signing certificate
   is the last one in `X-Forwarded-For` that isn't a pod
   (`NEXT_PRIVATE_TRUSTED_PROXIES`): the gateway adds the tunnel's, Cloudflare
