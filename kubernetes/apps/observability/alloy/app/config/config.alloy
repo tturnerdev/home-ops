@@ -141,6 +141,22 @@ loki.process "pods" {
 		}
 	}
 
+	// Connect: the ticket that downloads an installer without a sign-in, and the
+	// token of a page's connection
+	stage.match {
+		selector = "{namespace=\"network\"} |= \"\\\":authority\\\":\\\"connect.\""
+
+		stage.replace {
+			expression = "(?i)(?:[?&]|%3F|%26)ticket(?:=|%3D)([^&%\"\\s]+)"
+			replace    = ":hidden"
+		}
+
+		stage.replace {
+			expression = "(?i)/_blazor/?\\?(?:[^\"\\s]*&)?id=([^&\"\\s]+)"
+			replace    = ":hidden"
+		}
+	}
+
 	// A level label when the line says so in a form worth trusting
 	stage.regex {
 		expression = "(?i)(?:\"?level\"?\\s*[=:]\\s*\"?|^\\S*\\s*\\[?)(?P<level>trace|debug|info|warn|warning|error|err|fatal|critical|panic)\\b"

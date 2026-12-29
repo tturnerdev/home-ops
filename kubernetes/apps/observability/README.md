@@ -67,8 +67,9 @@ It is stored as it stands, so an app has to leave a secret out where it writes
 the line, not only in its SDK or exporter.
 
 The gateway writes down every address it is asked for. One of a signing link is
-a key to a document, so Alloy takes the token out of the lines about Sign
-(`stage.match` in `loki.process "pods"`, `alloy/app/config/config.alloy`).
+a key to a document, and one with a ticket downloads an installer of Connect, so
+Alloy takes both out of the lines about these two apps (`stage.match` in
+`loki.process "pods"`, `alloy/app/config/config.alloy`).
 
 ## Sending an app's errors
 
