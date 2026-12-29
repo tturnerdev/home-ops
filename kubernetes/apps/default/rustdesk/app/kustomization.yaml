@@ -5,7 +5,6 @@ kind: Kustomization
 resources:
   - ./pvc.yaml
   - ./secret.sops.yaml
-  - ./reporting.sops.yaml
   - ./externalsecret-reporting.yaml
   # - ./externalsecret.yaml # 1Password path — see that file's header; replaces secret.sops.yaml
   - ./dnsendpoint.yaml

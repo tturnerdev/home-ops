@@ -73,6 +73,11 @@ Projects. The DSN names one of two addresses:
 - in the cluster: `http://<key>@glitchtip.observability.svc.cluster.local:8000/<id>`
 - from the LAN: `https://<key>@glitchtip.<domain>/<id>`
 
+The DSNs are kept in the 1Password item `glitchtip-dsns`, a field for each
+project. An app in the cluster reads its own through an ExternalSecret named
+`<app>-reporting`, and has to start without that Secret, too (`optional: true`);
+`default/workflow-console/app` is an example.
+
 GlitchTip replaces the values of fields named like a password, a token or a
 cookie before it stores a report (`GLITCHTIP_PII_SCRUB_DEFAULT`). That is the
 second net: an app must not send them in the first place.
