@@ -46,7 +46,7 @@ spec:
             # built from atrelixtech/atrelix-sign; digest-pinned for reproducibility
             image:
               repository: ghcr.io/atrelixtech/atrelix-sign
-              tag: v2.21.1-atrelix@sha256:79825442b0345a1d5ca4aa5e6249c633f5fb2bda983a6f6c7c4382891a66a1ec
+              tag: v2.21.1-atrelix@sha256:e0b27c7b0e2a81e552c300cb19f24f07f247b65651779c68c84bc2024f2ce8dd
               pullPolicy: IfNotPresent
             env:
               TZ: "America/Los_Angeles"
@@ -67,6 +67,13 @@ spec:
               # Server root WITHOUT /v1 (the app appends it); the API key is
               # ANTHROPIC_API_KEY in documenso-ext-secret
               ANTHROPIC_BASE_URL: "https://dario.${SECRET_DOMAIN}"
+              # What it reports about itself (observability/README.md; "Monitoring"
+              # in the fork's ATRELIX-CUSTOMIZATIONS.md)
+              OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy.observability.svc.cluster.local:4318"
+              OTEL_SERVICE_NAME: "atrelix-sign"
+              OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=production"
+              # The image sets no NODE_ENV, and then the log is text for people
+              INTERNAL_FORCE_JSON_LOGGER: "true"
             envFrom:
               - secretRef:
                   name: documenso-app-secret

@@ -117,6 +117,12 @@ Notes:
   mounted into the app pod.
 - **`strategy: RollingUpdate`** because the app ignores SIGTERM and the
   default Recreate strategy caused ~5 min outages per rollout.
+- **Traces and logs**: one trace per request and background job goes to
+  Grafana (service `atrelix-sign`), and the log is JSON with the
+  `trace_id`. How it works, and what is never sent, is under "Monitoring"
+  in the fork's `ATRELIX-CUSTOMIZATIONS.md`. The same build can report
+  errors to GlitchTip once `SENTRY_DSN`, `SENTRY_BROWSER_DSN` and
+  `SENTRY_ENVIRONMENT` are set.
 - **TLS**: the ingress serves a real Let's Encrypt cert (HTTP-01 via the
   tunnel — the Cloudflare token is scoped to the primary domain only, so
   DNS-01 can't issue for this zone) so direct LAN HTTPS validates;
