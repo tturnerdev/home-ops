@@ -43,7 +43,7 @@ spec:
               # see README "Source forks". Digest-pinned; Renovate cannot read
               # the private package, bump by hand after a prod build.
               repository: ghcr.io/atrelixtech/rustdesk-server
-              tag: 0.1.2-atrelix@sha256:59347a18009f0ef738cdbfed4a62375bbff673038cafeb29d37ce4bbc5e83713
+              tag: 0.1.2-atrelix@sha256:082d00a458f9ebe541df41a036de0cbf459283fc6c97ac156d40d00c09a06c14
               pullPolicy: IfNotPresent
             # ID / rendezvous server. Binds PORT 21116 (tcp+udp), PORT-1 21115
             # (NAT type test) and PORT+2 21118 (websocket). No -r/RELAY-SERVERS:
