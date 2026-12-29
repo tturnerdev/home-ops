@@ -128,7 +128,13 @@ spec:
               - /opt/netbox/venv/bin/python
               - /opt/netbox/netbox/manage.py
               - rqworker
-            env: *env
+            env:
+              <<: *env
+              # netbox-docker 5.1.2 turns on a database connection pool, which
+              # breaks this container: it forks a process for each job, and
+              # over TLS every job after its first fails (netbox-docker#1792).
+              # The release after 5.1.2 does this itself; then it can go here.
+              DB_POOL: "false"
             envFrom: *envFrom
             probes:
               startup:
