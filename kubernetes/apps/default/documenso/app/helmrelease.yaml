@@ -46,7 +46,7 @@ spec:
             # built from atrelixtech/atrelix-sign; digest-pinned for reproducibility
             image:
               repository: ghcr.io/atrelixtech/atrelix-sign
-              tag: v2.21.1-atrelix@sha256:f830f82ed6131de9c23a05b94d1ede3453d22e45ff6a567c37f8ac66d4521adf
+              tag: v2.21.1-atrelix@sha256:1739822b825f287595ed502283aeb15e62863b4c437c1b1b41ea8b9dc69650cc
               pullPolicy: IfNotPresent
             env:
               TZ: "America/Los_Angeles"
@@ -60,6 +60,9 @@ spec:
               NEXT_PRIVATE_SIGNING_TRANSPORT: "local"
               NEXT_PRIVATE_SIGNING_LOCAL_FILE_PATH: "/opt/documenso/cert.p12"
               NEXT_PRIVATE_ALLOWED_SIGNUP_DOMAINS: "${SECRET_DOMAIN_2}"
+              # The pods, as Cloudflare's tunnel is one. The visitor is the last
+              # address in X-Forwarded-For that isn't: anybody can write the first
+              NEXT_PRIVATE_TRUSTED_PROXIES: "10.42.0.0/16"
               # "true" closes registration; flip to "false" (domain allowlist above
               # still restricts signups) when onboarding new users
               NEXT_PUBLIC_DISABLE_SIGNUP: "true"

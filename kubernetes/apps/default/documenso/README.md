@@ -123,6 +123,10 @@ Notes:
   in the fork's `ATRELIX-CUSTOMIZATIONS.md`. The same build can report
   errors to GlitchTip once `SENTRY_DSN`, `SENTRY_BROWSER_DSN` and
   `SENTRY_ENVIRONMENT` are set.
+- **The visitor's address** in the audit log and on the signing certificate
+  is the last one in `X-Forwarded-For` that isn't a pod
+  (`NEXT_PRIVATE_TRUSTED_PROXIES`): the gateway adds the tunnel's, Cloudflare
+  the visitor's, and what a visitor writes there comes before both.
 - **TLS**: the ingress serves a real Let's Encrypt cert (HTTP-01 via the
   tunnel — the Cloudflare token is scoped to the primary domain only, so
   DNS-01 can't issue for this zone) so direct LAN HTTPS validates;
