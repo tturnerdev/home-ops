@@ -18,6 +18,7 @@ resources:
   - ./loki/ks.yaml
   - ./tempo/ks.yaml
   - ./alloy/ks.yaml
+  - ./glitchtip/ks.yaml
   - ./grafana/ks.yaml
   - ./portal/source-key.sops.yaml
   - ./portal/source.yaml

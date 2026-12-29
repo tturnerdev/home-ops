@@ -1,0 +1,204 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+# The error tracker. Production apps send it the exceptions they catch and the
+# crashes they do not, in the Sentry protocol, and it groups them into issues
+# with their stack traces: what Loki and Prometheus count, this shows one by
+# one. One process does everything (web, background tasks, migrations). Issues,
+# events and the task queue are in its own Postgres (../db); there is no Valkey.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: glitchtip
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 3
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    controllers:
+      glitchtip:
+        # The uploads volume can be mounted by one pod at a time
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        initContainers:
+          # First start only: GlitchTip lets anybody sign up until one account
+          # exists, whatever ENABLE_USER_REGISTRATION says. This makes that
+          # account before the app answers, so the door is never open. A
+          # password changed in GlitchTip stays changed. Read the first one with
+          #   sops -d kubernetes/apps/observability/glitchtip/app/secret.sops.yaml
+          init-admin:
+            image: &image
+              repository: docker.io/glitchtip/glitchtip
+              tag: 7.0.3@sha256:c25e1eb4cfdab78e58a9a32e6a91e2ba883151c3424ae82673b275318436150a
+            command: ["/bin/sh", "-ec"]
+            args:
+              - |
+                ./bin/run-migrate.sh
+                ./manage.py shell -c "
+                import os
+                from django.contrib.auth import get_user_model
+                accounts = get_user_model().objects
+                if not accounts.exists():
+                    accounts.create_superuser(email=os.environ['ADMIN_EMAIL'], password=os.environ['ADMIN_PASSWORD'])
+                "
+            env:
+              <<: &env
+                # Empty on purpose: the task queue and the cache are then in
+                # Postgres. Left out, GlitchTip looks for a Valkey beside it,
+                # does not find one and never answers
+                VALKEY_URL: ""
+                GLITCHTIP_DOMAIN: "https://glitchtip.${SECRET_DOMAIN}"
+                # The names it answers to: the route's, and the service's for
+                # apps in the cluster. The readiness probe sends the first
+                ALLOWED_HOSTS: "glitchtip.${SECRET_DOMAIN},glitchtip.observability.svc.cluster.local"
+                # No mail: what GlitchTip would send is written to its log. New
+                # issues are announced on ntfy, by an alert of each project
+                EMAIL_URL: "consolemail://"
+                DEFAULT_FROM_EMAIL: "glitchtip@${SECRET_DOMAIN_2}"
+                # ntfy is on the LAN; without this only public addresses are
+                # called. Whoever can set an alert here is an administrator
+                GLITCHTIP_ALLOW_PRIVATE_IPS: "true"
+                # No sign-ups once an account exists (init-admin makes the
+                # first); the others are invited
+                ENABLE_USER_REGISTRATION: "false"
+                ENABLE_ORGANIZATION_CREATION: "false"
+                # Reports are deleted after 90 days. Source maps stay a year: an
+                # app that is not deployed for months still needs its own
+                GLITCHTIP_RETENTION_DAYS: "90"
+                GLITCHTIP_FILE_RETENTION_DAYS: "365"
+                # The second net for secrets in a report (the app's own SDK is
+                # the first): the value of a field with such a name is replaced
+                # before it is stored. passw…, token, auth, session and api key
+                # are on GlitchTip's own list; these are added to it
+                GLITCHTIP_PII_SCRUB_DEFAULT: >-
+                  {"enabled": true, "sensitive_keys": ["cookies", "passwords", "tokens", "secrets", "jwt",
+                  "otp", "otp_code", "totp", "totp_code", "mfa_code", "recovery_code", "recovery_codes",
+                  "dsn", "database_url", "connection_string", "access_key", "secret_key", "signature"]}
+                # Logs are in Loki, and the blackbox exporter does the checks
+                GLITCHTIP_ENABLE_LOGS: "false"
+                GLITCHTIP_ENABLE_UPTIME: "false"
+                DATABASE_POOL_MAX_SIZE: "10"
+                VTASKS_CONCURRENCY: "10"
+                LOG_LEVEL: WARNING
+                DATABASE_URL:
+                  valueFrom:
+                    secretKeyRef:
+                      name: &secret glitchtip-secret
+                      key: DATABASE_URL
+                SECRET_KEY:
+                  valueFrom:
+                    secretKeyRef:
+                      name: *secret
+                      key: SECRET_KEY
+              # A sign-in name, not a mailbox: GlitchTip sends it nothing
+              ADMIN_EMAIL: admin@glitchtip.internal
+              ADMIN_PASSWORD:
+                valueFrom:
+                  secretKeyRef:
+                    name: *secret
+                    key: ADMIN_PASSWORD
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            resources: &resources
+              requests:
+                cpu: 20m
+                memory: 256Mi
+              limits:
+                memory: 1Gi
+        containers:
+          app:
+            image: *image
+            env: *env
+            probes:
+              # The database is migrated before the port opens
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: &port 8000
+                  periodSeconds: 5
+                  failureThreshold: 60
+              # /_health/ gates traffic; only a closed port restarts the pod,
+              # so a database outage does not. The probe names a host the app
+              # answers to: asked by the pod's address it says 400
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /_health/
+                    port: *port
+                    httpHeaders:
+                      - name: Host
+                        value: "glitchtip.${SECRET_DOMAIN}"
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  tcpSocket:
+                    port: *port
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+            securityContext: *securityContext
+            resources: *resources
+    defaultPodOptions:
+      securityContext:
+        # uid of the image's own user (app); given explicitly because the image
+        # names its user, which runAsNonRoot cannot verify
+        runAsNonRoot: true
+        runAsUser: 5000
+        runAsGroup: 5000
+        fsGroup: 5000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+    service:
+      app:
+        controller: glitchtip
+        ports:
+          http:
+            port: *port
+    # LAN and VPN only, for the people who read the issues and for apps outside
+    # the cluster. A page never sends here itself: its app's server takes the
+    # report and passes it on, so this needs no public address.
+    route:
+      app:
+        annotations:
+          gethomepage.dev/enabled: "true"
+          gethomepage.dev/group: "Admin"
+          gethomepage.dev/name: "GlitchTip"
+          gethomepage.dev/icon: "glitchtip.svg"
+          gethomepage.dev/description: "Errors and crashes of the production apps"
+        hostnames:
+          - "glitchtip.${SECRET_DOMAIN}"
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+            sectionName: https
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *port
+    persistence:
+      uploads:
+        existingClaim: glitchtip-uploads
+        globalMounts:
+          - path: /code/uploads
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp

@@ -1,0 +1,13 @@
+---
+# Source maps and debug files, uploaded by an app's build: with them a stack
+# trace from a browser names the real file and line. They can be uploaded again.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: glitchtip-uploads
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: ceph-block
+  resources:
+    requests:
+      storage: 5Gi

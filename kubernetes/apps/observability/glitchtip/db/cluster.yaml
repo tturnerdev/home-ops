@@ -1,0 +1,62 @@
+---
+# yaml-language-server: $schema=https://datreeio.github.io/CRDs-catalog/postgresql.cnpg.io/cluster_v1.json
+# GlitchTip's database. Not on the shared `postgres` cluster, for three reasons:
+# - when that one is down, every app on it reports errors, and the error
+#   tracker has to be there to take them;
+# - an app that fails in a loop writes a lot here, which must not slow the
+#   others down;
+# - GlitchTip keeps one partition per day and a query can touch all of them:
+#   measured with 90 days, 1,800 locks and tens of MB for each connection. The
+#   shared cluster has little memory to spare for that.
+#
+# No backup, like the rest of this stack: it holds 90 days of error reports,
+# and the volume is replicated. Made anew, it needs its projects again (the
+# script in the private repository atrelix-monitor, monitoring/error-tracker),
+# and each app then gets a new DSN.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: glitchtip
+  namespace: database
+spec:
+  # Single instance: a ceph-block volume is not tied to a node, so it comes
+  # back on another one
+  instances: 1
+  # With one instance a PodDisruptionBudget would block every drain of its node
+  # (Immich's cluster.yaml has the details)
+  enablePDB: false
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.11-standard-trixie
+  storage:
+    # Named explicitly: the cluster has two default storage classes
+    storageClass: ceph-block
+    size: 5Gi
+  # The glitchtip role owns its database and is no superuser; it needs no more
+  enableSuperuserAccess: false
+  postgresql:
+    parameters:
+      # GlitchTip opens at most 10 (DATABASE_POOL_MAX_SIZE)
+      max_connections: "30"
+      shared_buffers: 64MB
+      # What GlitchTip's install guide asks for, because of the partitions
+      max_locks_per_transaction: "512"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      memory: 768Mi
+  # Same as the other two clusters
+  monitoring:
+    enablePodMonitor: true
+    # Ref: https://github.com/cloudnative-pg/cloudnative-pg/issues/2501
+    podMonitorMetricRelabelings:
+      - { sourceLabels: ["cluster"], targetLabel: cnpg_cluster, action: replace }
+      - { regex: cluster, action: labeldrop }
+  bootstrap:
+    initdb:
+      database: glitchtip
+      owner: glitchtip
+      # kubernetes.io/basic-auth; the same password is in DATABASE_URL in
+      # ../app/secret.sops.yaml
+      secret:
+        name: glitchtip-db-credentials
