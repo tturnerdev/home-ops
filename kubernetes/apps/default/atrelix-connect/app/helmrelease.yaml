@@ -44,7 +44,7 @@ spec:
               # Digest-pinned; Renovate cannot read the private package, bump
               # by hand (README, "Upgrading").
               repository: ghcr.io/atrelixtech/atrelix-connect
-              tag: sha-84d55cb@sha256:e28505f73db768d8b83dca17d7dbf62c4c0c2dab41c5e49e8a7f5d3f82a1d68e
+              tag: sha-b64806a@sha256:a3836fe14961746d7bdb81effd4127f3c40df2df5cb0430847c125272ba4844f
               pullPolicy: IfNotPresent
             env:
               TZ: America/Los_Angeles
@@ -87,6 +87,16 @@ spec:
               Atrelix__Telemetry__Otlp__Endpoint: "http://alloy.observability.svc.cluster.local:4317"
               Atrelix__Telemetry__Otlp__Protocol: grpc
               Atrelix__Telemetry__Environment: production
+              # Traces too: production reports them, test servers report
+              # nothing here. Of an outgoing call (a webhook) a span names the
+              # server and no more of the address.
+              Atrelix__Telemetry__Otlp__Traces: "true"
+              # One line per console entry. The stack reads the console of
+              # every pod: an entry over several lines would be several
+              # records, and only the first would have a level. The second
+              # setting does nothing without the first.
+              Logging__Console__FormatterName: simple
+              Logging__Console__FormatterOptions__SingleLine: "true"
             envFrom:
               # Atrelix__InitialAdminPassword: the password of the first
               # administrator, "admin". Read once, while the database has no

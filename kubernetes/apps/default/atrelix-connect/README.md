@@ -167,7 +167,7 @@ backup or stop the pod.
 
 ## Monitoring
 
-Logs and metrics go to the collector in `observability`
+Logs, metrics and traces go to the collector in `observability`
 (`Atrelix__Telemetry__Otlp__Endpoint`), errors to the tracker's three projects
 (`atrelix-connect-server`, `-client`, `-browser`), whose addresses come from
 1Password as the Secret `atrelix-connect-reporting` (`SENTRY_DSN`,
@@ -176,7 +176,9 @@ Logs and metrics go to the collector in `observability`
 report through the server, never to the stack themselves. The environment is
 `production`, which is what the stack's alerts for this app go by. The
 dashboard and the rules live in the monitoring repository
-(`monitoring/app/atrelix-connect`).
+(`monitoring/app/atrelix-connect`). The console writes one line per entry
+(`Logging__Console__*`), because the stack reads the console of every pod as
+well; the server scrubs its console like its log.
 
 Health: `GET /api/health` (200, or 503 with the failed check: `database`,
 `relay`). The probes use it.
