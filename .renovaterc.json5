@@ -528,6 +528,18 @@
       ],
     },
     {
+      description: 'NetBox and its plugins - PRs only, check that the plugins support the NetBox version',
+      matchPackageNames: [
+        'docker.io/netboxcommunity/netbox',
+        'netboxlabs-netbox-custom-objects',
+      ],
+      // List A like any app outside list B, made explicit here. Custom Objects 1.0.1 stops at NetBox 4.7.x, so a NetBox minor has to wait for a plugin release that supports it: the init container init-plugins does not let NetBox start without one of its plugins. Both migrate the database one way at start: going back means restoring a dump. The plugins are pinned with their hashes in kubernetes/apps/default/netbox/app/plugins/plugin_requirements.txt.
+      automerge: false,
+      prBodyNotes: [
+        'Before merging: check that Custom Objects supports the NetBox version ([compatibility](https://github.com/netboxlabs/netbox-custom-objects/blob/main/COMPATIBILITY.md)) and take a `pg_dump` of the `netbox` database.',
+      ],
+    },
+    {
       description: 'NetBox MCP server - PRs only, review the fork first',
       matchDatasources: [
         'docker',

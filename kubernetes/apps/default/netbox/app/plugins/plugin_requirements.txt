@@ -1,0 +1,5 @@
+# Installed at pod start by init-plugins (../helmrelease.yaml), without their
+# dependencies: NetBox's own environment has to cover those.
+netboxlabs-netbox-custom-objects==1.0.1 \
+    --hash=sha256:8947d162fa77ba6c63db04d7ec0daf2fcc2e86e02ba010df0afddec6a1feb86f \
+    --hash=sha256:a9941eeb9c865d090847472adf3ac1b787ba095cdf161955cfd52ec0fff88281

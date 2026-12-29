@@ -37,12 +37,61 @@ spec:
                   name: netbox-app-secret
               - secretRef:
                   name: netbox-ext-secret
-        containers:
-          app:
+          # Installs the plugins pinned in plugins/plugin_requirements.txt and
+          # collects NetBox's static files with theirs. At pod start, not in an
+          # image of our own: Custom Objects' license does not allow passing it
+          # on, which a public image would, and Renovate keeps following
+          # NetBox's image. PyPI is needed only for a new pod: the emptyDirs
+          # outlive a restart on the same node, and the stamp skips the
+          # download then. It fails, before any migration has run, unless
+          # NetBox loads every plugin: NetBox itself only warns about one that
+          # does not support its version, and starts without it.
+          init-plugins:
             image: &image
               repository: docker.io/netboxcommunity/netbox
               tag: v4.7.7-5.1.2@sha256:7d19f1abc91d3819b110b387a6610614274d90bfa106ef33c9f30ec46e52bb43
               pullPolicy: IfNotPresent
+            command: ["/bin/bash", "-ec"]
+            # Bare $VAR on purpose: Flux substitutes the braced form
+            args:
+              - |
+                want="$(sha256sum < /etc/netbox/plugin_requirements.txt)"
+                if [ "$(cat /opt/netbox/plugins/.stamp 2>/dev/null)" = "$want" ]; then
+                  echo "the plugins are already installed"
+                  exit 0
+                fi
+                rm -rf "$PYTHONPATH"
+                uv pip install --no-cache --link-mode copy --no-deps --only-binary :all: --require-hashes \
+                  --python /opt/netbox/venv/bin/python --target "$PYTHONPATH" \
+                  --requirements /etc/netbox/plugin_requirements.txt
+                /opt/netbox/venv/bin/python -c '
+                import os, sys
+                os.environ["DJANGO_SETTINGS_MODULE"] = "netbox.settings"
+                from django.conf import settings
+                from netbox.registry import registry
+                if missing := set(settings.PLUGINS) - set(registry["plugins"]["installed"]):
+                    sys.exit(f"NetBox does not load {missing}, see the warning above")
+                '
+                /opt/netbox/venv/bin/python manage.py collectstatic --no-input
+                sync
+                echo "$want" > /opt/netbox/plugins/.stamp
+            env:
+              PYTHONPATH: &plugins /opt/netbox/plugins/lib
+              # NetBox's settings want a key of 50 characters; nothing here
+              # signs anything or opens the database
+              SECRET_KEY: "init-plugins-only-collects-static-files-with-this-key"
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 100m
+                memory: 256Mi
+              limits:
+                memory: 1Gi
+        containers:
+          app:
+            image: *image
             env: &env
               TZ: "America/Los_Angeles"
               TIME_ZONE: "America/Los_Angeles"
@@ -77,6 +126,7 @@ spec:
               METRICS_ENABLED: "false"
               # Default is 4 web workers at roughly 250Mi each
               GRANIAN_WORKERS: "2"
+              PYTHONPATH: *plugins
             # SECRET_KEY, API_TOKEN_PEPPER_1, DB_PASSWORD, SUPERUSER_PASSWORD
             envFrom: &envFrom
               - secretRef:
@@ -119,15 +169,21 @@ spec:
                 memory: 2Gi
           # Background jobs: webhooks, scripts, data-source syncs, housekeeping,
           # and the MCP server's dry runs (the validator script, below), which
-          # wait for it on the default queue. Until the app container has
-          # finished the first install's migrations this one exits and is
-          # restarted.
+          # wait for it on the default queue. It first waits until the app
+          # container has applied all migrations. Started before Custom Objects'
+          # own, it crashes on the missing tables; started before those of a
+          # plugin update, it runs on but finds no custom object type until its
+          # next restart (the plugin checks once per process).
           worker:
             image: *image
-            command:
-              - /opt/netbox/venv/bin/python
-              - /opt/netbox/netbox/manage.py
-              - rqworker
+            command: ["/usr/bin/tini", "--", "/bin/bash", "-ec"]
+            args:
+              - |
+                until /opt/netbox/venv/bin/python manage.py migrate --check >/dev/null 2>&1; do
+                  echo "waiting for the app container's migrations"
+                  sleep 5
+                done
+                exec /opt/netbox/venv/bin/python manage.py rqworker
             env:
               <<: *env
               # netbox-docker 5.1.2 turns on a database connection pool, which
@@ -192,6 +248,42 @@ spec:
         existingClaim: netbox-scripts
         globalMounts:
           - path: /opt/netbox/netbox/scripts
+      # Turns the plugins on. Reloader restarts the pod when either file
+      # changes, and init-plugins then installs what the new one pins.
+      plugins-config:
+        type: configMap
+        name: netbox-plugins
+        advancedMounts:
+          netbox:
+            init-plugins:
+              - &pluginsConfig
+                path: /etc/netbox/config/plugins.py
+                subPath: plugins.py
+                readOnly: true
+              - path: /etc/netbox/plugin_requirements.txt
+                subPath: plugin_requirements.txt
+                readOnly: true
+            app:
+              - *pluginsConfig
+            worker:
+              - *pluginsConfig
+      # What init-plugins makes: the packages, and NetBox's static files (some
+      # 70 MB), which cover the image's own
+      plugins:
+        type: emptyDir
+        advancedMounts:
+          netbox:
+            init-plugins: &pluginsMount
+              - path: /opt/netbox/plugins
+            app: *pluginsMount
+            worker: *pluginsMount
+      static:
+        type: emptyDir
+        advancedMounts:
+          netbox:
+            init-plugins: &staticMount
+              - path: /opt/netbox/netbox/static
+            app: *staticMount
       # The MCP server's dry-run validator (mcp/netbox_mcp_server_extended.py,
       # registered by the netbox-mcp-setup Job), over the scripts volume, so
       # the file always matches git. Reloader restarts the pod when it changes.

@@ -11,6 +11,13 @@ resources:
   - ./mcp-token.sops.yaml
   - ./mcp-setup-job.yaml
 configMapGenerator:
+  # NetBox's plugins: a fixed name, since the HelmRelease refers to it
+  - name: netbox-plugins
+    files:
+      - ./plugins/plugins.py
+      - ./plugins/plugin_requirements.txt
+    options:
+      disableNameSuffixHash: true
   # The dry-run validator for NetBox's pod: a fixed name, since the
   # HelmRelease refers to it
   - name: netbox-mcp-validator
