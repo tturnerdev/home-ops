@@ -40,7 +40,7 @@ spec:
               # 400 claude_code_version_too_old below CC 2.1.280). Renovate
               # merges minor/patch releases daily (.renovaterc.json5).
               repository: ghcr.io/askalf/dario
-              tag: v6.35.0@sha256:3ad5d1c031b567bbd13966e42ab4b878ada0e6d16bb42d822a7bd7f4d7468107
+              tag: v6.35.2@sha256:f0368c891050d461db3f759e1663fb9018adf6e83e215878dc75a0333db78686
               pullPolicy: IfNotPresent
             env:
               TZ: America/Los_Angeles
