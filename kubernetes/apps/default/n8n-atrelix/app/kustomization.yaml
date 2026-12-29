@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - ./externalsecret.yaml
   - ./helmrelease.yaml
+  - ./httproutefilter.yaml
   - ./pvc.yaml
 configMapGenerator:
   - name: n8n-atrelix-deploy-patch

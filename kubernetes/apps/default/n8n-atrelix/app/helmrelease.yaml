@@ -168,6 +168,19 @@ spec:
             namespace: network
             sectionName: https
         rules:
+          # n8n serves its metrics on the same port and without a login, so the
+          # public route answers for that path itself. (n8n takes any case;
+          # Envoy has resolved doubled slashes and escapes before it matches)
+          - matches:
+              - path:
+                  type: RegularExpression
+                  value: "(?i)/+metrics(/.*)?"
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: gateway.envoyproxy.io
+                  kind: HTTPRouteFilter
+                  name: n8n-atrelix-no-metrics
           - backendRefs:
               - identifier: app
                 port: 5678

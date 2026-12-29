@@ -72,8 +72,11 @@ spec:
               # Logging
               N8N_LOG_FILE_LOCATION: "/data/logs"
               N8N_LOG_LEVEL: "info"
-              # Metrics
-              N8N_METRICS: "false"
+              # Metrics: which workflow failed, and how often
+              N8N_METRICS: "true"
+              N8N_METRICS_INCLUDE_MESSAGE_EVENT_BUS_METRICS: "true"
+              N8N_METRICS_INCLUDE_WORKFLOW_ID_LABEL: "true"
+              N8N_METRICS_INCLUDE_WORKFLOW_NAME_LABEL: "true"
               N8N_DISABLE_PRODUCTION_MAIN_PROCESS: "false"
               N8N_SKIP_WEBHOOK_DEREGISTRATION_SHUTDOWN: "false"
               # Database
@@ -141,6 +144,20 @@ spec:
         ports:
           http:
             port: 5678
+    serviceMonitor:
+      app:
+        serviceName: n8n
+        endpoints:
+          - port: http
+            scheme: http
+            path: /metrics
+            interval: 1m
+            scrapeTimeout: 10s
+            # What the alert about failed workflows needs, and nothing else
+            metricRelabelings:
+              - action: keep
+                sourceLabels: [__name__]
+                regex: n8n_(workflow_(failed|success)_total|active_workflow_count|process_start_time_seconds|version_info)
     route:
       app:
         # n8n's editor push channel is a WebSocket; upgrades are on by default and the
