@@ -146,9 +146,14 @@ loki.process "pods" {
 		expression = "(?i)(?:\"?level\"?\\s*[=:]\\s*\"?|^\\S*\\s*\\[?)(?P<level>trace|debug|info|warn|warning|error|err|fatal|critical|panic)\\b"
 	}
 
+	// .NET's console has words of its own: "fail: Some.Category[0]"
+	stage.regex {
+		expression = "^(?P<level>trce|dbug|info|warn|fail|crit): \\S+\\[\\d+\\]"
+	}
+
 	stage.template {
 		source   = "level"
-		template = "{{ $l := ToLower .Value }}{{ if eq $l \"err\" }}error{{ else if eq $l \"warning\" }}warn{{ else if or (eq $l \"critical\") (eq $l \"panic\") }}fatal{{ else }}{{ $l }}{{ end }}"
+		template = "{{ $l := ToLower .Value }}{{ if or (eq $l \"err\") (eq $l \"fail\") }}error{{ else if eq $l \"warning\" }}warn{{ else if or (eq $l \"critical\") (eq $l \"panic\") (eq $l \"crit\") }}fatal{{ else if eq $l \"trce\" }}trace{{ else if eq $l \"dbug\" }}debug{{ else }}{{ $l }}{{ end }}"
 	}
 
 	stage.labels {
