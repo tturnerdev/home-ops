@@ -36,7 +36,7 @@ spec:
           app:
             image:
               repository: ghcr.io/tturnerdev/atrelix-workflow-console
-              tag: v0.4.0
+              tag: v0.5.1
               pullPolicy: IfNotPresent
             env:
               TZ: "America/Los_Angeles"
@@ -50,11 +50,20 @@ spec:
               # MFA blocks editor logins; the board needs only the API key)
               N8N_BOARD_TABLE_ID: "YGlUSzRlLJLDMxKY"
               POLL_MS: "4000"
-            # N8N_API_KEY from the 1Password item "n8n-atrelix" via
-            # ExternalSecret — the console's only secret
+              # What it reports about itself (observability/README.md): traces to
+              # the collector, errors to the error tracker
+              OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy.observability.svc.cluster.local:4318"
+              OTEL_SERVICE_NAME: "workflow-console"
+              OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=production"
+              SENTRY_ENVIRONMENT: "production"
             envFrom:
+              # N8N_API_KEY from the 1Password item "n8n-atrelix" via
+              # ExternalSecret
               - secretRef:
                   name: workflow-console-ext-secret
+              # SENTRY_DSN, SENTRY_BROWSER_DSN
+              - secretRef:
+                  name: workflow-console-secret
             probes:
               liveness: &probes
                 enabled: true
