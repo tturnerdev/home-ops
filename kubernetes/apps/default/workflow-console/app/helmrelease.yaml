@@ -61,9 +61,10 @@ spec:
               # ExternalSecret
               - secretRef:
                   name: workflow-console-ext-secret
-              # SENTRY_DSN, SENTRY_BROWSER_DSN
+              # SENTRY_DSN, SENTRY_BROWSER_DSN; the console runs without them, too
               - secretRef:
-                  name: workflow-console-secret
+                  name: workflow-console-reporting
+                  optional: true
             probes:
               liveness: &probes
                 enabled: true
