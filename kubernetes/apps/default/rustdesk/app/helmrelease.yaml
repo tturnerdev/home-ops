@@ -43,7 +43,7 @@ spec:
               # see README "Source forks". Digest-pinned; Renovate cannot read
               # the private package, bump by hand after a prod build.
               repository: ghcr.io/atrelixtech/rustdesk-server
-              tag: 0.1.2-atrelix@sha256:4fc25359234040c7ecbd3aaf784e48759057729857c12949b97378204dee1335
+              tag: 0.1.2-atrelix@sha256:59347a18009f0ef738cdbfed4a62375bbff673038cafeb29d37ce4bbc5e83713
               pullPolicy: IfNotPresent
             # ID / rendezvous server. Binds PORT 21116 (tcp+udp), PORT-1 21115
             # (NAT type test) and PORT+2 21118 (websocket). No -r/RELAY-SERVERS:
@@ -65,6 +65,14 @@ spec:
               # ./db_v2.sqlite3 relative to the working dir; explicit so the
               # PVC location is obvious.
               DB_URL: /data/db_v2.sqlite3
+              # Crashes and error lines go to the error tracker
+              # (observability/README.md; src/report.rs in our build)
+              SENTRY_DSN: &serverDsn
+                valueFrom:
+                  secretKeyRef:
+                    name: rustdesk-reporting
+                    key: SENTRY_DSN_SERVER
+              SENTRY_ENVIRONMENT: production
               # base64 64-byte ed25519 secret key (libsodium seed||public). hbbs
               # derives the public key from it, signs with it, and rejects
               # clients that don't present that public key — the `-k` semantics
@@ -115,6 +123,8 @@ spec:
             workingDir: *workdir
             env:
               RUST_LOG: info
+              SENTRY_DSN: *serverDsn
+              SENTRY_ENVIRONMENT: production
               KEY: *key
             probes:
               liveness:
@@ -151,7 +161,7 @@ spec:
               # writable /app/data (SQLite) and /app/runtime (log file).
               # Digest-pinned; bump by hand after a prod build.
               repository: ghcr.io/atrelixtech/rustdesk-api
-              tag: e318f1f-atrelix@sha256:cd64a590bcb49952af1d9cad95c088c795abfec93ae302b3d3dc7604789c4508
+              tag: e318f1f-atrelix@sha256:463f96b1282820930a9dfc99529d978f97edc71fbf5d4ef92e5bd018bfa58ebe
               pullPolicy: IfNotPresent
             env:
               TZ: America/Los_Angeles
@@ -182,6 +192,19 @@ spec:
               # Upstream default, made explicit: no self sign-up on an
               # internet-facing endpoint — accounts are created in /_admin/.
               RUSTDESK_API_APP_REGISTER: "false"
+              # What it reports about itself (observability/README.md; lib/monitoring
+              # in our build): errors to the error tracker, traces to the
+              # collector, one JSON record per log line
+              SENTRY_DSN:
+                valueFrom:
+                  secretKeyRef:
+                    name: rustdesk-reporting
+                    key: SENTRY_DSN_API
+              SENTRY_ENVIRONMENT: production
+              OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy.observability.svc.cluster.local:4318
+              OTEL_SERVICE_NAME: rustdesk-api
+              OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=production
+              RUSTDESK_API_LOGGER_FORMAT: json
             probes:
               liveness:
                 enabled: true

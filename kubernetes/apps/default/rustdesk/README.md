@@ -283,6 +283,13 @@ nc -vz 10.13.38.93 21116 && nc -vz 10.13.38.93 21117
   not a bug. Admin file upload (custom client builds) writes under
   `/app/resources/upload` on the read-only root fs and fails; give that path
   a volume if the feature is ever wanted.
+- Errors: all three containers report their crashes and error lines to
+  GlitchTip, projects "RustDesk Server" (tag `server`: `hbbs` or `hbbr`) and
+  "RustDesk API"; a new one is announced on ntfy. The API also sends traces
+  (Grafana, service `rustdesk-api`) and writes its log as JSON with the
+  `trace_id`. The addresses are in the Secret `rustdesk-reporting`; how it
+  works is in `ATRELIX.md` of each mirror. Browser errors of the web admin
+  and the web client are not covered.
 - Upgrades: both images are built from our mirrors (next section), so an
   update means merging upstream into the mirror, pushing `prod`, and copying
   the new digest into the HelmRelease; Renovate cannot see the private
