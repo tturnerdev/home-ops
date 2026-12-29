@@ -46,7 +46,7 @@ spec:
             # built from atrelixtech/atrelix-sign; digest-pinned for reproducibility
             image:
               repository: ghcr.io/atrelixtech/atrelix-sign
-              tag: v2.21.1-atrelix@sha256:1739822b825f287595ed502283aeb15e62863b4c437c1b1b41ea8b9dc69650cc
+              tag: v2.21.1-atrelix@sha256:e02a436591202a83784ac5fdacc5090fc6b003abe1ec4f1f929b9ad15eaac285
               pullPolicy: IfNotPresent
             env:
               TZ: "America/Los_Angeles"
