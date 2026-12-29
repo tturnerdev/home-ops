@@ -47,6 +47,33 @@ discovery.relabel "pods" {
 		target_label = "app"
 	}
 
+	// Loki names a log after the app label. Where an app calls itself something
+	// else in its traces (OTEL_SERVICE_NAME), the log gets that name, so that
+	// one leads to the other
+	rule {
+		source_labels = ["app", "container"]
+		separator     = "/"
+		regex         = "documenso/.*"
+		target_label  = "service_name"
+		replacement   = "atrelix-sign"
+	}
+
+	rule {
+		source_labels = ["app", "container"]
+		separator     = "/"
+		regex         = "rustdesk/api"
+		target_label  = "service_name"
+		replacement   = "rustdesk-api"
+	}
+
+	rule {
+		source_labels = ["app", "container"]
+		separator     = "/"
+		regex         = "rustdesk/(hbbs|hbbr)"
+		target_label  = "service_name"
+		replacement   = "rustdesk-server"
+	}
+
 	// The names the Log Explorer dashboard filters on
 	rule {
 		source_labels = ["__meta_kubernetes_pod_node_name"]
@@ -103,6 +130,15 @@ loki.process "pods" {
 
 	stage.labels {
 		values = {level = ""}
+	}
+
+	// The trace a line belongs to, as Grafana's link to the trace expects it
+	stage.regex {
+		expression = "trace_id\"?\\s*[=:]\\s*\"?(?P<trace_id>[0-9a-f]{32})\\b"
+	}
+
+	stage.structured_metadata {
+		values = {trace_id = ""}
 	}
 
 	stage.label_drop {
