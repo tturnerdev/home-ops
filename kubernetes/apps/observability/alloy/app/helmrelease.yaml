@@ -108,6 +108,9 @@ spec:
             port: 4317
           otlp-http:
             port: 4318
+          # What browsers report. No route: a page's own server passes it on
+          faro:
+            port: 12347
     serviceMonitor:
       app:
         serviceName: alloy

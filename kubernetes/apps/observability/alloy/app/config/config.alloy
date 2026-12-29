@@ -1,5 +1,6 @@
 // One Alloy per node. It reads the logs of every pod on its node, and takes
-// OTLP (traces, metrics, logs) from any app that sends it to the Service.
+// from any production app that sends it to the Service: OTLP (traces, metrics,
+// logs) and what a browser reports (Grafana Faro).
 
 logging {
 	level  = "warn"
@@ -123,6 +124,41 @@ otelcol.receiver.otlp "default" {
 	}
 
 	output {
+		traces  = [otelcol.processor.filter.production.input]
+		metrics = [otelcol.processor.filter.production.input]
+		logs    = [otelcol.processor.filter.production.input]
+	}
+}
+
+// Only production reports to the cluster; development and test have a stack of
+// their own (README.md in this directory's parent). An app that names another
+// environment is dropped here, so a wrong address in a test setup does no harm.
+// One that names none passes: many products cannot name it.
+otelcol.processor.filter "production" {
+	error_mode = "ignore"
+
+	trace_conditions {
+		conditions = [
+			`resource.attributes["deployment.environment.name"] != nil and not IsMatch(resource.attributes["deployment.environment.name"], "(?i)^prod(uction)?$")`,
+			`resource.attributes["deployment.environment"] != nil and not IsMatch(resource.attributes["deployment.environment"], "(?i)^prod(uction)?$")`,
+		]
+	}
+
+	metric_conditions {
+		conditions = [
+			`resource.attributes["deployment.environment.name"] != nil and not IsMatch(resource.attributes["deployment.environment.name"], "(?i)^prod(uction)?$")`,
+			`resource.attributes["deployment.environment"] != nil and not IsMatch(resource.attributes["deployment.environment"], "(?i)^prod(uction)?$")`,
+		]
+	}
+
+	log_conditions {
+		conditions = [
+			`resource.attributes["deployment.environment.name"] != nil and not IsMatch(resource.attributes["deployment.environment.name"], "(?i)^prod(uction)?$")`,
+			`resource.attributes["deployment.environment"] != nil and not IsMatch(resource.attributes["deployment.environment"], "(?i)^prod(uction)?$")`,
+		]
+	}
+
+	output {
 		traces  = [otelcol.processor.batch.default.input]
 		metrics = [otelcol.processor.batch.default.input]
 		logs    = [otelcol.processor.batch.default.input]
@@ -152,6 +188,108 @@ otelcol.exporter.prometheus "default" {
 }
 
 otelcol.exporter.loki "default" {
+	forward_to = [loki.write.default.receiver]
+}
+
+// --- What browsers report ---------------------------------------------------
+
+// Page loads, web vitals, console errors and browser traces, from the Faro SDK
+// in a page. A page never sends here itself: its app's server takes the report,
+// sets the app's name and environment, and passes it on. So this has no route,
+// and needs no CORS.
+faro.receiver "default" {
+	server {
+		listen_address           = "0.0.0.0"
+		listen_port              = 12347
+		max_allowed_payload_size = "1MiB"
+	}
+
+	output {
+		logs   = [loki.process.faro.receiver]
+		traces = [otelcol.processor.filter.production.input]
+	}
+}
+
+loki.process "faro" {
+	stage.logfmt {
+		mapping = {
+			app_name                  = "",
+			app_environment           = "",
+			app_version               = "",
+			kind                      = "",
+			level                     = "",
+			message                   = "",
+			type                      = "",
+			value                     = "",
+			stacktrace                = "",
+			event_name                = "",
+			event_data_name           = "",
+			event_data_duration       = "",
+			event_data_responseStatus = "",
+			page_url                  = "",
+			browser_name              = "",
+			browser_version           = "",
+			session_id                = "",
+			traceID                   = "",
+		}
+	}
+
+	// Production only, as above
+	stage.labels {
+		values = {app_environment = ""}
+	}
+
+	stage.match {
+		selector = "{app_environment=~\".+\", app_environment!~\"(?i)prod(uction)?\"}"
+		action   = "drop"
+	}
+
+	stage.label_drop {
+		values = ["app_environment"]
+	}
+
+	stage.regex {
+		expression = "(?s)^(?P<raw_event>.+)$"
+	}
+
+	// Faro gives an exception no level
+	stage.template {
+		source   = "level"
+		template = "{{ if eq .kind \"exception\" }}error{{ else }}{{ .Value }}{{ end }}"
+	}
+
+	// Same names as an app's own logs, so both are found by service_name
+	stage.labels {
+		values = {job = "app_name", service_name = "app_name", kind = "", level = ""}
+	}
+
+	stage.static_labels {
+		values = {source = "faro"}
+	}
+
+	stage.structured_metadata {
+		values = {
+			raw_event       = "",
+			app_version     = "",
+			page_url        = "",
+			browser_name    = "",
+			browser_version = "",
+			session_id      = "",
+			event_name      = "",
+			trace_id        = "traceID",
+		}
+	}
+
+	// One readable line instead of thirty fields; raw_event keeps them all
+	stage.template {
+		source   = "output"
+		template = "{{ if eq .kind \"exception\" }}{{ if .stacktrace }}{{ .stacktrace }}{{ else }}{{ .type }}: {{ .value }}{{ end }}{{ else if eq .kind \"log\" }}{{ .message }}{{ else if eq .kind \"event\" }}{{ .event_name }}{{ if .event_data_name }} {{ .event_data_name }}{{ end }}{{ if .event_data_duration }} ({{ .event_data_duration }} ms{{ if .event_data_responseStatus }}, status {{ .event_data_responseStatus }}{{ end }}){{ end }}{{ if .page_url }} [{{ .page_url }}]{{ end }}{{ else if eq .kind \"measurement\" }}measurement {{ .type }}{{ else }}{{ .message }}{{ end }}"
+	}
+
+	stage.output {
+		source = "output"
+	}
+
 	forward_to = [loki.write.default.receiver]
 }
 

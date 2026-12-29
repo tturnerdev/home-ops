@@ -8,7 +8,8 @@ read one stack:
 | kube-prometheus-stack | Metrics, alert rules and Alertmanager; two copies on two nodes | 30 days, 40 GiB each |
 | loki | Logs of every pod, and logs apps send | 30 days, 20 GiB |
 | tempo | Traces apps send, turned into request rate, errors and duration | 72 hours, 5 GiB |
-| alloy | One per node: reads pod logs, takes OTLP from apps | |
+| glitchtip | Errors and crashes of apps, grouped into issues with their stack traces; in a Postgres of its own | 90 days |
+| alloy | One per node: reads pod logs, takes OTLP and browser reports from apps | |
 | blackbox-exporter | Asks websites, ports, certificates and pings | |
 | snmp-exporter | Asks switches, access points and the gateway | |
 | grafana | Dashboards, from Git; what is made in the UI is kept in Postgres | |
@@ -38,6 +39,17 @@ Critical alerts also go out by email, through the relay n8n uses
 (`kube-prometheus-stack/app/email-secret.yaml`). The subject starts with
 `[Monitoring]`. Warnings stay on ntfy.
 
+## Production only
+
+Only production deployments report here. Development and test report to a stack
+of their own, outside this repository. An app's default addresses are therefore
+that stack's or none at all, and only its production deployment sets the ones
+below, together with `deployment.environment.name=production`.
+
+Alloy enforces it for OTLP and browser reports: data that names any other
+environment is dropped; data that names none is taken. GlitchTip has no such
+filter; there, a production DSN belongs in the production deployment alone.
+
 ## Sending an app's traces, metrics and logs
 
 OTLP, without a key, from inside the cluster or the LAN and VPN only:
@@ -46,8 +58,46 @@ OTLP, without a key, from inside the cluster or the LAN and VPN only:
   `:4317` (gRPC)
 - from the LAN: `https://otlp.<domain>` (HTTP)
 
-Most SDKs need two variables, `OTEL_EXPORTER_OTLP_ENDPOINT` and
-`OTEL_SERVICE_NAME`.
+Most SDKs need three variables: `OTEL_EXPORTER_OTLP_ENDPOINT`,
+`OTEL_SERVICE_NAME` and
+`OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=production`.
+
+What an app writes to its console needs nothing: Alloy reads it from every pod.
+
+## Sending an app's errors
+
+Sentry protocol, from inside the cluster or the LAN and VPN only. The app's
+Sentry SDK is given the DSN of its project; GlitchTip shows it under Settings,
+Projects. The DSN names one of two addresses:
+
+- in the cluster: `http://<key>@glitchtip.observability.svc.cluster.local:8000/<id>`
+- from the LAN: `https://<key>@glitchtip.<domain>/<id>`
+
+GlitchTip replaces the values of fields named like a password, a token or a
+cookie before it stores a report (`GLITCHTIP_PII_SCRUB_DEFAULT`). That is the
+second net: an app must not send them in the first place.
+
+A new issue is announced on the same ntfy topic as the alerts, by an alert each
+project has. GlitchTip sends no mail; the text of one is in the pod's log.
+
+It takes no sign-ups. Sign in as `admin@glitchtip.internal`; the first password
+is in Git, encrypted:
+
+```sh
+sops -d kubernetes/apps/observability/glitchtip/app/secret.sops.yaml
+```
+
+A password changed in GlitchTip stays changed.
+
+## What a browser reports
+
+A page sends nothing here itself: neither address is public. It sends to its own
+app's server, which passes the report on, sets the app's name and environment,
+and limits size and rate:
+
+- errors, as Sentry envelopes: to GlitchTip, `/api/<id>/envelope/`
+- page loads, web vitals and browser traces from the Grafana Faro SDK: to
+  `http://alloy.observability.svc.cluster.local:12347/collect`
 
 ## Signing in to Grafana
 
