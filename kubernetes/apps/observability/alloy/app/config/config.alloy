@@ -240,6 +240,12 @@ faro.receiver "default" {
 		max_allowed_payload_size = "1MiB"
 	}
 
+	// On by default: it would fetch a script and its source map from whatever
+	// address a report names, and anybody can send one
+	sourcemaps {
+		download = false
+	}
+
 	output {
 		logs   = [loki.process.faro.receiver]
 		traces = [otelcol.processor.filter.production.input]
