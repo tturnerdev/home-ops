@@ -512,6 +512,17 @@
       automerge: false,
     },
     {
+      description: 'Donetick - PRs only, backup before merging',
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
+        'docker.io/donetick/donetick',
+      ],
+      // List A (PRs) like any app outside list B; this rule only makes it explicit and keeps it so if the folder ever joins list B. Donetick is pre-1.0 and starts even when a database migration failed, so an update can look fine and be broken: check its log for "0 failed" afterwards. Drop backendtrafficpolicy.yaml once a release contains donetick/donetick#1053.
+      automerge: false,
+    },
+    {
       description: 'Kept - PRs only, read the release notes before merging',
       matchDatasources: [
         'docker',

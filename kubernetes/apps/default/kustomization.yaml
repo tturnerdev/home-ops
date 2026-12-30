@@ -39,3 +39,4 @@ resources:
   - ./netbox/ks.yaml
   - ./atrelix-connect/ks.yaml
   - ./kept/ks.yaml
+  - ./donetick/ks.yaml

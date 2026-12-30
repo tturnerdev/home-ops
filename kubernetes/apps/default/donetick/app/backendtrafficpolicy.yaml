@@ -1,0 +1,20 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/gateway.envoyproxy.io/backendtrafficpolicy_v1alpha1.json
+# v0.1.91 closes its connection after every static file without announcing it,
+# and a request Envoy sends on that connection just then fails with a 503.
+# A new connection for each request avoids that. Remove this file once a
+# release contains https://github.com/donetick/donetick/pull/1053.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: donetick
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: donetick
+  # Without this the gateway-wide policy (compression, no request timeout)
+  # would no longer apply to this route.
+  mergeType: StrategicMerge
+  circuitBreaker:
+    maxRequestsPerConnection: 1

@@ -1,0 +1,204 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: donetick
+  namespace: default
+spec:
+  interval: 30m
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 3
+  install:
+    createNamespace: true
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  uninstall:
+    keepHistory: false
+  values:
+    controllers:
+      donetick:
+        # One replica only: live updates and the reminder jobs run inside this
+        # process, and the uploads volume is RWO
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        initContainers:
+          init-db:
+            image:
+              repository: ghcr.io/home-operations/postgres-init
+              tag: 17.6
+              pullPolicy: IfNotPresent
+            env:
+              INIT_POSTGRES_HOST: postgres-rw.database.svc.cluster.local
+              INIT_POSTGRES_DBNAME: donetick
+              INIT_POSTGRES_USER: donetick
+              INIT_POSTGRES_PASS:
+                valueFrom:
+                  secretKeyRef:
+                    name: donetick-secret
+                    key: DT_DATABASE_PASSWORD
+            envFrom:
+              # The CNPG superuser login, which the app never gets
+              - secretRef:
+                  name: donetick-init-secret
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+        containers:
+          app:
+            image:
+              repository: docker.io/donetick/donetick
+              tag: v0.1.91@sha256:2a9bc9ef5e874d74351b8711d2950bb4cd7df83ab24cf6cbab5f97b1450a5673
+              pullPolicy: IfNotPresent
+            env:
+              TZ: "America/Los_Angeles"
+              DT_ENV: selfhosted
+              # Open for the first sign-ups. "true" closes registration; people
+              # who already have an account still sign in.
+              DT_IS_USER_CREATION_DISABLED: "false"
+              # Every sign-up joins the one household ("circle") instead of
+              # getting its own; the first one becomes its admin
+              DT_SINGLE_CIRCLE_INSTANCE: "true"
+              DT_DATABASE_TYPE: postgres
+              DT_DATABASE_HOST: postgres-rw.database.svc.cluster.local
+              DT_DATABASE_PORT: "5432"
+              DT_DATABASE_NAME: donetick
+              DT_DATABASE_USER: donetick
+              DT_SERVER_SERVE_FRONTEND: "true"
+              # Used in calendar subscription links
+              DT_SERVER_PUBLIC_HOST: "https://chores.${SECRET_DOMAIN}"
+              # The phone apps' origins: Android, iPhone, older Android builds.
+              # Matched exactly, so no "*" and no spaces after the commas.
+              DT_SERVER_CORS_ALLOW_ORIGINS: "https://localhost,capacitor://localhost,http://localhost"
+              # The 5s defaults cut off uploads on a slow connection. 2h is also
+              # longer than Envoy keeps idle connections (1h), so that the app
+              # never closes one just as a request arrives.
+              DT_SERVER_READ_TIMEOUT: 2h
+              DT_SERVER_WRITE_TIMEOUT: 2h
+              # After a page reload the app wants its live updates back at once.
+              # The 5s default refuses that, and the page then misses other
+              # people's changes until something refreshes it.
+              DT_REALTIME_MIN_CONNECTION_INTERVAL: 100ms
+              # How long a sign-in lasts before the app has to renew it
+              DT_JWT_SESSION_TIME: 168h
+              # Uploads. Empty means S3, and an unset limit refuses every file.
+              # Both limits are in bytes: 20 MiB a file, 4 GiB for the household.
+              DT_STORAGE_STORAGE_TYPE: local
+              DT_STORAGE_BASE_PATH: /data/uploads
+              DT_STORAGE_MAX_FILE_SIZE: "20971520"
+              DT_STORAGE_MAX_USER_STORAGE: "4294967296"
+              # No mail server: "Forgot password" writes the reset link to the
+              # log instead
+              DT_EMAIL_APP_HOST: "https://chores.${SECRET_DOMAIN}"
+              DT_EMAIL_LOG_RAW_URL: "true"
+            envFrom:
+              # DT_DATABASE_PASSWORD, DT_JWT_SECRET (sops)
+              - secretRef:
+                  name: donetick-secret
+            probes:
+              # The port opens after the database migrations
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: &health
+                    path: /api/v1/health
+                    port: &port 2021
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 60
+              # Without its database the app answers 401, and the web and phone
+              # apps then sign people out. So a database outage takes the pod
+              # out of the Service; it does not restart it.
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - sh
+                      - -c
+                      - >-
+                        wget -q -T 2 -O /dev/null http://127.0.0.1:2021/api/v1/health
+                        && nc -z -w 2 postgres-rw.database.svc.cluster.local 5432
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 1
+              # The health endpoint does not look at the database
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet: *health
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 512Mi
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      # Without a bot token the app still calls Telegram at every start, and
+      # waits for the answer. Remove this to use Telegram reminders.
+      hostAliases:
+        - ip: "127.0.0.1"
+          hostnames: ["api.telegram.org"]
+      securityContext:
+        # The image has no user of its own and would run as root. fsGroup makes
+        # the uploads volume writable.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+    service:
+      app:
+        controller: donetick
+        ports:
+          http:
+            port: *port
+    route:
+      app:
+        annotations:
+          gethomepage.dev/enabled: "true"
+          gethomepage.dev/group: "Home"
+          gethomepage.dev/name: "Donetick"
+          gethomepage.dev/icon: "donetick.svg"
+          gethomepage.dev/description: "Chores and tasks"
+        hostnames:
+          - "chores.${SECRET_DOMAIN}"
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+            sectionName: https
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *port
+    persistence:
+      data:
+        existingClaim: donetick
+        advancedMounts:
+          donetick:
+            app:
+              - path: /data
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          donetick:
+            app:
+              - path: /tmp
