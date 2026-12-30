@@ -1,0 +1,26 @@
+# The postgres superuser of Kept's own database cluster, for the init container
+# `bootstrap` only; not in kept-secret, which every container gets. The same
+# password is in ../db/superuser.sops.yaml: change both together.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: kept-superuser
+type: Opaque
+stringData:
+  password: ENC[AES256_GCM,data:BrpG77WQSXEkXbf1O1yY+KmYAgYZljMIl/ZlAFg8V7I9Iv4RyMU/Zjp00/gywmhR,iv:bN7n0c+YLRgpX0MOOZxR1BeIXbX21l+bswM4tJpGgh0=,tag:SnvaLH3dqEWDqfHYkNOEXw==,type:str]
+sops:
+  age:
+    - enc: |
+        -----BEGIN AGE ENCRYPTED FILE-----
+        YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBaV00wOFJKRzloRSt5TXBY
+        UHFpNjBDeEpEYXpFZVphcEVZNEVXVWdKeWxnCnVwTDNENWl5bHBhTnRhTG44eFZF
+        NWFYOXJ4eXNtTGxubzVORm5mZkpvZncKLS0tIDdBZklqbkw3aE84c09WL2VrdjNu
+        RFV6V1FmMkdFZlVlbHdQZTZSSDBjV0kKSJlm6RBcNsQVsHO8lSOUe4ZAhTBajUvE
+        d3Q9lA2eGMYPFXPAbf2ayr7UyYhrmIdGQihZJOst36EoW6VxvEoOMA==
+        -----END AGE ENCRYPTED FILE-----
+      recipient: age10n5er0p64d5w7vqtj2shx82muqlcc7zmdx2yl70zn3l4ts8ah9zqf2s4ld
+  encrypted_regex: ^(data|stringData)$
+  lastmodified: "2026-12-30T01:20:11Z"
+  mac: ENC[AES256_GCM,data:NcpZD7ut3B2DCpRAGyF1ChCZ8QakoyNotPLo0pLHpW9hTNtkfNk6UhdXcV5uR2zxgbIIvuxgwRHkRwJqNTZ+z+wehCFRuRjELBVCBgzmZE1EUiPOOwcCjfI+NzcRt89O0O+dwNKkUXL+yBJvOD2YsvSryjqVtS1ju3sdG+sC5yo=,iv:hDj26h9oRT1S7ppdgPG9B6olGmlwkd9TH9WwVgw6FoE=,tag:SeV+6Je6fzUmDsGh/+ZoCw==,type:str]
+  mac_only_encrypted: true
+  version: 3.13.3

@@ -1,0 +1,18 @@
+---
+# Photos, receipts and documents, and the working files of imports and backups.
+# ceph-block is named explicitly: the cluster has two default storage classes.
+# Never pruned, so taking the app out of git cannot delete the files
+# (ceph-block reclaims on delete).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kept-data
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+  storageClassName: ceph-block

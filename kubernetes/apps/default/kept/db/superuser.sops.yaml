@@ -1,0 +1,27 @@
+# The postgres superuser's password. The same value is in
+# ../app/superuser.sops.yaml, for Kept's init container: change both together.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: kept-db-superuser
+  namespace: database
+type: kubernetes.io/basic-auth
+stringData:
+  username: ENC[AES256_GCM,data:+kwmxqxgze0=,iv:JLpNooPd3dna6RKB0dFTSOvqkWXwVhDb4ut9h2tJCA4=,tag:6als/QYy7GeRxFjEihvtTg==,type:str]
+  password: ENC[AES256_GCM,data:8LvTs6yR9Vq2E0LYSf8eQ8uH2fFqXMDMSfpXYV+mtg7cD/WIg8qXxOx+j5YR5QFh,iv:5YNd5mSudnyP7PMUK0OqYjkVbzKYnr41wXRHpL1WfPg=,tag:PhF/fVV51kmFqfmcjq9lJw==,type:str]
+sops:
+  age:
+    - enc: |
+        -----BEGIN AGE ENCRYPTED FILE-----
+        YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSAvUmF0Z0hsRE94R2dBZ1Q1
+        YUh2Mm1xQ1JaeVhHVFNTQzhYazMrM1pPNkhrCjloTU1wS2lLTjZlZzFDSmZMSnpr
+        ZFhyVlk2b2llTm0rQUlJc2RRb0hLZ00KLS0tIEYwbWZzNlpuWmNwQmFHajRyemZ0
+        ZXBUTDBTSjZ3c2ZUSGs2bU5SczdXSUkKz3SjNpq0FZnVgyoL42w6IxyTksNZxlik
+        O50lDmk7hUsu0rjbzhqZLQDbaU4c4OsITUocX9ckXbyQIiT3NkT5ww==
+        -----END AGE ENCRYPTED FILE-----
+      recipient: age10n5er0p64d5w7vqtj2shx82muqlcc7zmdx2yl70zn3l4ts8ah9zqf2s4ld
+  encrypted_regex: ^(data|stringData)$
+  lastmodified: "2026-12-30T01:20:11Z"
+  mac: ENC[AES256_GCM,data:CPLH2S1AqAGJjht1TcH4Ez1/p34G6bzMKO9uhNDqVAaL6Y3a8l9ASIUPPRCXqgWkA73wBpXR2Afvmt8OlJvO3wL4QyEFh0Rn5Bl3Tl/1YjyvT4CwfkeUwWfW1ycVyeECgLLy/OVlJWjPYXEPQ2TCiuC1nzBiVSIRdFjUmugTZWs=,iv:ONcjp8O/Io1F6mAD/YTukMSX9Ca5/6RIczluiwrTANk=,tag:YFQBlZYES96w5QStaEpxTg==,type:str]
+  mac_only_encrypted: true
+  version: 3.13.3

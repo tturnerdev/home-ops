@@ -210,6 +210,20 @@
       allowedVersions: '<18',
     },
     {
+      // Kept's own CloudNativePG cluster needs PostgreSQL 18: its tables use
+      // uuidv7(), and its backups accept no other major. For that folder this
+      // takes the place of the hold above.
+      description: 'Kept database image - PostgreSQL 18 only, PRs only',
+      matchFileNames: [
+        'kubernetes/apps/default/kept/db/**',
+      ],
+      matchPackageNames: [
+        'ghcr.io/cloudnative-pg/postgresql',
+      ],
+      allowedVersions: '/^18\\./',
+      automerge: false,
+    },
+    {
       // Immich's own CloudNativePG cluster (kubernetes/apps/default/immich/db)
       // runs this image, tagged <postgres>-<vchord> (17.11-1.1.1). Docker
       // versioning would take the VectorChord half for a suffix that has to
@@ -498,6 +512,17 @@
       automerge: false,
     },
     {
+      description: 'Kept - PRs only, read the release notes before merging',
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
+        'ghcr.io/keptinventory/kept',
+      ],
+      // List A (PRs) like any app outside list B; this rule only makes it explicit and keeps it so if the folder ever joins list B. Kept releases up to several times a week and migrates its database at the start of the new image. Reverting the PR undoes one release at most; further back only a restore helps. A change to upstream's compose.yaml has to be carried over by hand (kubernetes/apps/default/kept/README.md).
+      automerge: false,
+    },
+    {
       description: 'PhotoPrism - PRs only, backup before merging',
       matchDatasources: [
         'docker',
@@ -572,14 +597,15 @@
     },
     {
       // The CloudNativePG Cluster names its image in imageName, which no
-      // built-in manager reads. Immich's cluster pins a digest after the tag,
-      // which is captured (and updated) separately; the shared cluster's
+      // built-in manager reads. Immich's and Kept's clusters pin a digest after
+      // the tag, which is captured (and updated) separately; the shared cluster's
       // plain tag matches as before.
       description: 'Process CloudNativePG cluster images',
       customType: 'regex',
       managerFilePatterns: [
         '/(^|/)kubernetes/apps/database/cloudnative-pg/.+\\.ya?ml$/',
         '/(^|/)kubernetes/apps/default/immich/db/.+\\.ya?ml$/',
+        '/(^|/)kubernetes/apps/default/kept/db/.+\\.ya?ml$/',
       ],
       matchStrings: [
         'imageName: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?',

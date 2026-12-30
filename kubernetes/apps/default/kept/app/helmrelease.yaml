@@ -1,0 +1,176 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+# Kept, the home inventory. One image takes three steps, in the order of
+# upstream's compose.yaml: bootstrap (roles and extensions), migrate, serve.
+# Upstream has a Helm chart too, but calls it untested on a real cluster.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kept
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  maxHistory: 3
+  # An upgrade migrates the database before the app starts
+  timeout: 15m
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    # No automatic rollback: the database is migrated by then, and Kept starts
+    # only if its image is at most one release older than its database
+    remediation:
+      retries: 0
+  values:
+    controllers:
+      kept:
+        # The data volume can be mounted by one pod at a time
+        strategy: Recreate
+        annotations:
+          reloader.stakater.com/auto: "true"
+        initContainers:
+          # Upstream's own step for the four roles, their passwords and the
+          # extensions. It runs at every start and changes nothing that is
+          # already right, so what a new release needs comes with its image.
+          # The only container that gets the superuser's password.
+          bootstrap:
+            image: &image
+              repository: ghcr.io/keptinventory/kept
+              tag: 1.14.17@sha256:551209f3c1718c3e5dd74f43a67648e7dc7d2c1a73105d834761b51b9ed1d05d
+            command: ["kept", "bootstrap"]
+            env:
+              PGHOST: kept-rw.database.svc.cluster.local
+              PGDATABASE: kept
+              PGUSER: postgres
+              PGPASSWORD:
+                valueFrom:
+                  secretKeyRef:
+                    name: kept-superuser
+                    key: password
+            envFrom: &envFrom
+              - secretRef:
+                  name: kept-secret
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            resources: &resources
+              requests:
+                cpu: 50m
+                memory: 384Mi
+              limits:
+                memory: 2Gi
+          migrate:
+            dependsOn: bootstrap
+            image: *image
+            command: ["kept", "migrate"]
+            env: &env
+              # Printed into the QR code of every label
+              KEPT_PUBLIC_URL: https://kept.${SECRET_DOMAIN}
+              # The passwords are in kept-secret
+              KEPT_OWNER_DATABASE_URL: postgres://kept_owner:$(KEPT_DB_OWNER_PASSWORD)@kept-rw.database.svc.cluster.local:5432/kept
+            envFrom: *envFrom
+            securityContext: *securityContext
+            resources: *resources
+        containers:
+          app:
+            image: *image
+            env:
+              <<: *env
+              KEPT_DATABASE_URL: postgres://kept_app:$(KEPT_DB_APP_PASSWORD)@kept-rw.database.svc.cluster.local:5432/kept
+              KEPT_AUTH_DATABASE_URL: postgres://kept_auth:$(KEPT_DB_AUTH_PASSWORD)@kept-rw.database.svc.cluster.local:5432/kept
+              KEPT_SYSTEM_DATABASE_URL: postgres://kept_system:$(KEPT_DB_SYSTEM_PASSWORD)@kept-rw.database.svc.cluster.local:5432/kept
+              # Envoy Gateway's pods. The visitor's address comes from the
+              # X-Forwarded-For they send, for the sign-in limits and the log
+              KEPT_TRUSTED_PROXIES: 10.42.0.0/16
+              # Renovate reports new releases
+              KEPT_UPDATE_CHECK: "false"
+            envFrom: *envFrom
+            probes:
+              # The port opens once the database answers; Kept waits about two
+              # minutes for it, then exits
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: &port 8080
+                  periodSeconds: 5
+                  failureThreshold: 60
+              # /readyz asks the database, /healthz does not: an outage of the
+              # database takes the pod out of the Service without a restart
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /readyz
+                    port: *port
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: *port
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+            securityContext: *securityContext
+            resources: *resources
+    defaultPodOptions:
+      # The chart's default, spelled out because Kept depends on it: for a
+      # Service named kept, Kubernetes would set KEPT_PORT to tcp://..., and
+      # Kept reads its own port from that variable
+      enableServiceLinks: false
+      # Kept gives running jobs 30 s to finish; upstream allows 40 in all
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        # The image's user, given as numbers so that runAsNonRoot can check it
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+    service:
+      app:
+        controller: kept
+        ports:
+          http:
+            port: *port
+    # Home network and VPN only
+    route:
+      app:
+        annotations:
+          gethomepage.dev/enabled: "true"
+          gethomepage.dev/group: "Home"
+          gethomepage.dev/name: "Kept"
+          gethomepage.dev/icon: "mdi-package-variant-closed"
+          gethomepage.dev/description: "Home inventory"
+        hostnames:
+          - "kept.${SECRET_DOMAIN}"
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+            sectionName: https
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *port
+    persistence:
+      data:
+        existingClaim: kept-data
+        globalMounts:
+          - path: /data
+      tmp:
+        type: emptyDir
+        sizeLimit: 1Gi
+        globalMounts:
+          - path: /tmp

@@ -38,3 +38,4 @@ resources:
   - ./agent-trust/ks.yaml
   - ./netbox/ks.yaml
   - ./atrelix-connect/ks.yaml
+  - ./kept/ks.yaml
