@@ -547,11 +547,11 @@
       matchPackageNames: [
         'ghcr.io/thomaschristory/netbox-mcp-server-extended',
       ],
-      // Releases are PEP 440 post releases (1.2.1.post4), which Docker versioning cannot order; the sha-*, main and latest tags are not versions and are skipped. List A like any app outside list B, made explicit here: the fork has one maintainer and publishes upstream syncs unreviewed, and the image holds a write-enabled NetBox token, so every release is read before it runs (kubernetes/apps/mcp/README.md, netbox).
+      // Releases are PEP 440 post releases (1.2.1.post4), which Docker versioning cannot order; the sha-*, main and latest tags are not versions and are skipped. List A like any app outside list B, made explicit here: the fork has one maintainer and publishes upstream syncs unreviewed, and the image holds a NetBox superuser's token, so every release is read before it runs (kubernetes/apps/mcp/README.md, netbox).
       versioning: 'pep440',
       automerge: false,
       prBodyNotes: [
-        'Before merging: read the fork\'s changes since the running release (`git diff v<old>..v<new>`), and if `netbox_scripts/netbox_mcp_server_extended.py` changed, update the vendored copy in `kubernetes/apps/default/netbox/app/mcp/` in this PR, keeping its home-ops change (kubernetes/apps/mcp/README.md, netbox).',
+        'Before merging: read the fork\'s changes since the running release (`git diff v<old>..v<new>`), and if `netbox_scripts/netbox_mcp_server_extended.py` changed, update the vendored copy in `kubernetes/apps/default/netbox/app/mcp/` in this PR, keeping its home-ops change (kubernetes/apps/mcp/README.md, netbox). Check that `server.py` still has the names that `kubernetes/apps/mcp/netbox/app/server/live_types.py` uses.',
       ],
     },
   ],

@@ -1,6 +1,6 @@
 ---
 # NetBox's side of the MCP server in kubernetes/apps/mcp/netbox: the
-# claude-mcp user, its API token (mcp-token.sops.yaml), its permissions and the
+# claude-mcp user, a superuser, its API token (mcp-token.sops.yaml) and the
 # dry-run validator script module. mcp/setup_mcp_user.py says what exactly;
 # re-runs are harmless. It runs NetBox's own image against its database, so
 # the image and the environment below follow helmrelease.yaml: keep them in

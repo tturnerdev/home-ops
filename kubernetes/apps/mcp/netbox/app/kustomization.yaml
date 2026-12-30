@@ -19,5 +19,12 @@ configMapGenerator:
     options:
       disableNameSuffixHash: true
       # Code, not configuration: Flux leaves its ${...} alone
-      annotations:
+      annotations: &code
         kustomize.toolkit.fluxcd.io/substitute: disabled
+  # The server's start script (server/live_types.py), likewise
+  - name: netbox-live-types
+    files:
+      - ./server/live_types.py
+    options:
+      disableNameSuffixHash: true
+      annotations: *code

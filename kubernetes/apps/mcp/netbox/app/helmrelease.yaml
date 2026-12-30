@@ -41,7 +41,11 @@ spec:
               repository: ghcr.io/thomaschristory/netbox-mcp-server-extended
               tag: 1.2.1.post4@sha256:1a328a6d5d55586aaa437c6543aa6a53519a0e3fe94dd642ae95ac39fa546c95
               pullPolicy: IfNotPresent
+            # The server, with all of NetBox's object types on its list, new
+            # ones included (server/live_types.py, a ConfigMap)
+            command: ["python", "/server/live_types.py"]
             env:
+              ENABLE_PLUGIN_DISCOVERY: "true"
               # Loopback only: the gateway beside it is the one way in, and
               # it sends MCP_AUTH_TOKEN on every request
               TRANSPORT: http
@@ -197,6 +201,14 @@ spec:
           netbox:
             gateway:
               - path: /gateway
+                readOnly: true
+      server:
+        type: configMap
+        name: netbox-live-types
+        advancedMounts:
+          netbox:
+            app:
+              - path: /server
                 readOnly: true
       tmp:
         type: emptyDir

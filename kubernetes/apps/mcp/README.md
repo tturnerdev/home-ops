@@ -309,7 +309,11 @@ the HelmRelease, Deployment and Service are `netbox` in `mcp`.
 One pod, two containers, both from the server's image:
 
 - `app`, the server, listening on `127.0.0.1:8000` only and requiring
-  `MCP_AUTH_TOKEN`. It reaches NetBox at
+  `MCP_AUTH_TOKEN`. [`app/server/live_types.py`](netbox/app/server/live_types.py),
+  mounted from a ConfigMap, starts it and puts every object type NetBox has
+  on its list, where the server alone lacks NetBox's newest types and those
+  of plugins. It looks for new ones every minute, so the rows of a new
+  custom object type need no restart. It reaches NetBox at
   `http://netbox.default.svc.cluster.local:8080` (a name NetBox's
   `ALLOWED_HOSTS` lists) as the NetBox user `claude-mcp`.
 - `gateway`, the OAuth front door on port 8080, which the Service and both
@@ -337,28 +341,22 @@ In `apps/default/netbox`, all in the same Flux Kustomization as NetBox:
 - The Job `netbox-mcp-setup` runs
   [`mcp/setup_mcp_user.py`](../default/netbox/app/mcp/setup_mcp_user.py)
   with NetBox's image and database. It creates or corrects the user
-  `claude-mcp` (API only, no password, not staff), its one v2 token
+  `claude-mcp` (API only, no password), its one v2 token
   (`mcp-token.sops.yaml`, the same value as `NETBOX_TOKEN` here: write
-  enabled, no expiry, usable from the pod network `10.42.0.0/16` only), its
-  permissions and the dry-run script module. Flux replaces and so re-runs
+  enabled, no expiry, usable from the pod network `10.42.0.0/16` only) and
+  the dry-run script module. Flux replaces and so re-runs
   the Job when either script or NetBox's image changes. After a token
   change, change both secrets and delete the Job:
   `kubectl -n default delete job netbox-mcp-setup` (Flux creates it again
   within 30 minutes, or at `flux reconcile ks netbox -n default --with-source`).
-- Its permissions, the ObjectPermissions named `mcp: ...`:
-  - `view`: every object type except the `users` app (accounts, tokens,
-    permissions) and the types whose API shows credentials: webhooks
-    (secret, headers), data sources and config revisions. Inventory
-    secrets stay readable, for instance wireless PSKs and IKE pre-shared
-    keys.
-  - `change history`: the change log of those types only.
-  - `write`: add, change and delete in circuits, dcim, ipam, tenancy,
-    virtualization, vpn and wireless, plus tags and journal entries.
-    Nothing in users, core or the rest of extras (webhooks, event rules,
-    scripts, custom fields, templates). Widen `WRITE_APPS` or
-    `WRITE_EXTRA` in the script to allow more.
-  - `dry runs`: view and run the validator script, and no other script.
-  - `own jobs`: its own jobs, where the dry runs' verdicts are.
+- `claude-mcp` is a superuser: the tools may read, change and delete all of
+  NetBox's data. That includes accounts, permissions and API tokens, and
+  stored credentials such as webhook secrets, data source logins, wireless
+  PSKs and IKE pre-shared keys. Object permissions could not cover it: the
+  rows of each custom object type (the Custom Objects plugin) are an object
+  type of their own, which a permission would have to list after the fact.
+  So whatever opens this server (a client key, `GATEWAY_SECRET`, a signed-in
+  claude.ai connector) is as good as an admin login to NetBox.
 - The dry runs: the write tools default to `dry_run=True`, which runs the
   script `netbox_mcp_server_extended.MCPWriteValidator` with `commit=false`
   through NetBox's RQ worker (the `worker` container of NetBox's pod, on the
@@ -400,7 +398,8 @@ to NetBox. Things to know:
   and runs with the database's full access, so a dry run shows the name of
   an object its token cannot read, and judges changes its token may not
   make. Through the MCP tools it only sees the object types the server
-  lists, and the real writes are still checked.
+  lists, and the real writes are still checked. While `claude-mcp` is a
+  superuser this changes nothing; it would if its rights were narrowed.
 - **Custom scripts end with NetBox 5.0.** NetBox deprecates them in 4.7 and
   removes them in 5.0; dry runs stop working there until the fork moves to
   their replacement (its issue #39). Hold NetBox at 4.x until then, or use
