@@ -124,6 +124,9 @@ spec:
               GRAPHQL_ENABLED: "true"
               WEBHOOKS_ENABLED: "true"
               METRICS_ENABLED: "false"
+              # No anonymous usage reports to NetBox Labs (on by default, sent
+              # by the daily housekeeping)
+              CENSUS_REPORTING_ENABLED: "false"
               # Default is 4 web workers at roughly 250Mi each
               GRANIAN_WORKERS: "2"
               PYTHONPATH: *plugins
