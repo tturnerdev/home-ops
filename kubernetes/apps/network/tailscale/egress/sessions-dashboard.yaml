@@ -1,0 +1,56 @@
+---
+# herdr's way out to the tailnet: its sessions report to the sessions
+# dashboard, which runs on a machine outside the cluster and is served on the
+# tailnet only. The operator makes one small proxy pod of this Service, here in
+# network, and one device in the tailnet. Nothing reaches herdr through it.
+# It is not a container in herdr's pod, because every change to that pod ends
+# all sessions in it.
+#
+# herdr connects to sessions-dashboard.network.svc.cluster.local, port 7799.
+# The dashboard's certificate names its tailnet address, so a client keeps that
+# address for TLS and only connects here, like curl's --connect-to.
+apiVersion: v1
+kind: Service
+metadata:
+  name: sessions-dashboard
+  annotations:
+    # The operator writes the proxy's address into externalName. Flux would put
+    # the placeholder back with every commit, so it only creates this Service.
+    # To apply a change made here, delete the Service and let Flux create it.
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+    # In cluster-secrets, because this repository is public
+    tailscale.com/tailnet-fqdn: ${SECRET_SESSIONS_DASHBOARD_HOST}
+    tailscale.com/hostname: home-ops-herdr
+spec:
+  type: ExternalName
+  externalName: placeholder
+  ports:
+    - name: https
+      port: 7799
+      protocol: TCP
+---
+# The proxy passes on every port of that machine, to any pod that asks, and the
+# dashboard has no login. So only herdr gets in, and only on the one port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sessions-dashboard
+spec:
+  podSelector:
+    matchLabels:
+      tailscale.com/parent-resource: sessions-dashboard
+      tailscale.com/parent-resource-ns: network
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        # One entry, both selectors: herdr's pod in default
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: default
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: herdr
+      ports:
+        - port: 7799
+          protocol: TCP
