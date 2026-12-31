@@ -214,6 +214,11 @@ otelcol.receiver.otlp "default" {
 // their own (README.md in this directory's parent). An app that names another
 // environment is dropped here, so a wrong address in a test setup does no harm.
 // One that names none passes: many products cannot name it.
+//
+// A worker asks its queue for work several times a second, and each question
+// would be a trace of its own with nothing else in it. So a Redis command that
+// stands alone is dropped, too, unless it failed. One that belongs to a request
+// or a job stays in that trace.
 otelcol.processor.filter "production" {
 	error_mode = "ignore"
 
@@ -221,6 +226,7 @@ otelcol.processor.filter "production" {
 		conditions = [
 			`resource.attributes["deployment.environment.name"] != nil and not IsMatch(resource.attributes["deployment.environment.name"], "(?i)^prod(uction)?$")`,
 			`resource.attributes["deployment.environment"] != nil and not IsMatch(resource.attributes["deployment.environment"], "(?i)^prod(uction)?$")`,
+			`IsRootSpan() and (span.attributes["db.system"] == "redis" or span.attributes["db.system.name"] == "redis") and span.status.code != STATUS_CODE_ERROR`,
 		]
 	}
 
