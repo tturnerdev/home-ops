@@ -174,7 +174,11 @@ Logs, metrics and traces go to the collector in `observability`
 `SENTRY_BROWSER_DSN`, `Atrelix__Telemetry__Sentry__ClientDsn`;
 `app/externalsecret-reporting.yaml`). Agents, technicians' programs and the portal's pages
 report through the server, never to the stack themselves. The environment is
-`production`, which is what the stack's alerts for this app go by. The
+`production`, which is what the stack's alerts for this app go by. An error
+names its build: the release and `service.version` are the version and the
+first seven characters of the image's commit, so `…@1.0.0.0+5105d40` is the
+image `sha-5105d40`. An error also carries the trace id of its request, which
+its log lines carry too. The
 dashboard and the rules live in the monitoring repository
 (`monitoring/app/atrelix-connect`). The console writes one line per entry
 (`Logging__Console__*`), because the stack reads the console of every pod as
