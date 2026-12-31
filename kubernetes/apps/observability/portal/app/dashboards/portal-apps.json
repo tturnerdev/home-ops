@@ -508,7 +508,7 @@
     {
       "type": "timeseries",
       "title": "Response time, slowest 5%",
-      "description": "",
+      "description": "Without requests that wait on purpose: an app ends their name in (waits).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -516,7 +516,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (service, le) (rate(traces_spanmetrics_latency_bucket{service=~\"$service\", span_kind=\"SPAN_KIND_SERVER\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (service, le) (rate(traces_spanmetrics_latency_bucket{service=~\"$service\", span_kind=\"SPAN_KIND_SERVER\", span_name!~\".*[(]waits[)]\"}[5m])))",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -586,7 +586,7 @@
     {
       "type": "table",
       "title": "Slowest operations",
-      "description": "",
+      "description": "Without requests that wait on purpose: an app ends their name in (waits).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -594,7 +594,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(15, histogram_quantile(0.95, sum by (service, span_name, le) (rate(traces_spanmetrics_latency_bucket{service=~\"$service\", span_kind=\"SPAN_KIND_SERVER\"}[1h]))))",
+          "expr": "topk(15, histogram_quantile(0.95, sum by (service, span_name, le) (rate(traces_spanmetrics_latency_bucket{service=~\"$service\", span_kind=\"SPAN_KIND_SERVER\", span_name!~\".*[(]waits[)]\"}[1h]))))",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
