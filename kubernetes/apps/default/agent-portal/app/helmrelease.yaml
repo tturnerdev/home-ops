@@ -44,7 +44,7 @@ spec:
               # workflow on the Linux build runner; the workflow's summary prints
               # the digest to pin here.
               repository: ghcr.io/atrelixtech/atrelix-support-portal
-              tag: 0.2.1@sha256:1153c57e645552c1dd7e1cfc576c69d1f3f2fce9a0d030ca8f83ba3ff34495b6
+              tag: 0.3.0@sha256:11326e7964f04108aaf9dfc871dd7cdb758a759206c37d3b1e9e828c745cf476
               pullPolicy: IfNotPresent
             env:
               TZ: America/Los_Angeles
@@ -66,6 +66,12 @@ spec:
               # on that path sets itself must not be listed: the client writes it.
               PORTAL_CLIENT_IP_HEADER: "x-forwarded-for"
               PORTAL_DEVICE_CLIENT_IP_HEADER: "cf-connecting-ip,x-forwarded-for"
+              # What it reports about itself (observability/README.md): traces and
+              # metrics to the collector, errors to the error tracker
+              OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy.observability.svc.cluster.local:4318"
+              # For all three. Without it they say "development", and the
+              # collector drops those
+              SENTRY_ENVIRONMENT: "production"
               PORTAL_DATABASE_URL:
                 valueFrom:
                   secretKeyRef:
@@ -86,6 +92,12 @@ spec:
                   secretKeyRef:
                     name: *secret
                     key: PORTAL_ADMIN_PASSWORD
+            envFrom:
+              # SENTRY_DSN, SENTRY_BROWSER_DSN, SENTRY_DEVICE_DSN and
+              # SENTRY_DEVICE_UI_DSN; the Agent Portal runs without them, too
+              - secretRef:
+                  name: agent-portal-reporting
+                  optional: true
             probes:
               # /api/v1/health answers 200 even while Postgres is unreachable
               # (status "degraded"), so a CNPG failover does not restart the pod
@@ -118,7 +130,7 @@ spec:
             resources:
               requests:
                 cpu: 20m
-                memory: 192Mi
+                memory: 256Mi
               limits:
                 memory: 512Mi
     defaultPodOptions:
