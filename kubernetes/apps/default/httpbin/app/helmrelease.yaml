@@ -29,7 +29,7 @@ spec:
           app:
             image:
               repository: ghcr.io/mccutchen/go-httpbin
-              tag: 2.26.0
+              tag: 2.27.1
     # test
     service:
       app:
