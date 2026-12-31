@@ -100,6 +100,9 @@ spec:
             - identifier: alloy
     service:
       app:
+        # Beside a second service the chart would call this one alloy-app, and
+        # every app has the short name in its settings
+        forceRename: alloy
         controller: alloy
         ports:
           http:
@@ -111,6 +114,18 @@ spec:
           # What browsers report. No route: a page's own server passes it on
           faro:
             port: 12347
+      # The way in for a production server outside the LAN: an address of its
+      # own in the tailnet, http://home-ops-otlp.<tailnet>:4318. The Tailscale
+      # operator makes the device; the server needs no route, only Tailscale.
+      # Only OTLP over HTTP is behind it, and that takes data and shows none
+      tailnet:
+        controller: alloy
+        annotations:
+          tailscale.com/expose: "true"
+          tailscale.com/hostname: home-ops-otlp
+        ports:
+          otlp-http:
+            port: 4318
     serviceMonitor:
       app:
         serviceName: alloy

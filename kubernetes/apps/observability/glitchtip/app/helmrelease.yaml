@@ -57,9 +57,10 @@ spec:
                 # does not find one and never answers
                 VALKEY_URL: ""
                 GLITCHTIP_DOMAIN: "https://glitchtip.${SECRET_DOMAIN}"
-                # The names it answers to: the route's, and the service's for
-                # apps in the cluster. The readiness probe sends the first
-                ALLOWED_HOSTS: "glitchtip.${SECRET_DOMAIN},glitchtip.observability.svc.cluster.local"
+                # The names it answers to: the route's, the service's for apps in
+                # the cluster, and any name in the tailnet for servers outside
+                # the LAN. The readiness probe sends the first
+                ALLOWED_HOSTS: "glitchtip.${SECRET_DOMAIN},glitchtip.observability.svc.cluster.local,.ts.net"
                 # No mail: what GlitchTip would send is written to its log. New
                 # issues are announced on ntfy, by an alert of each project
                 EMAIL_URL: "consolemail://"
@@ -168,7 +169,20 @@ spec:
         seccompProfile: {type: RuntimeDefault}
     service:
       app:
+        # Beside a second service the chart would call this one glitchtip-app, and
+        # every app has the short name in its settings
+        forceRename: glitchtip
         controller: glitchtip
+        ports:
+          http:
+            port: *port
+      # For production servers outside the LAN, like the collector's (../alloy):
+      # http://home-ops-glitchtip.<tailnet>:8000
+      tailnet:
+        controller: glitchtip
+        annotations:
+          tailscale.com/expose: "true"
+          tailscale.com/hostname: home-ops-glitchtip
         ports:
           http:
             port: *port

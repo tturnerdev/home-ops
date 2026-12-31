@@ -57,6 +57,9 @@ OTLP, without a key, from inside the cluster or the LAN and VPN only:
 - in the cluster: `http://alloy.observability.svc.cluster.local:4318` (HTTP) or
   `:4317` (gRPC)
 - from the LAN: `https://otlp.<domain>` (HTTP)
+- from a server elsewhere that is in the tailnet:
+  `http://home-ops-otlp.<tailnet>:4318` (HTTP), see
+  [Servers outside the LAN](#servers-outside-the-lan)
 
 Most SDKs need three variables: `OTEL_EXPORTER_OTLP_ENDPOINT`,
 `OTEL_SERVICE_NAME` and
@@ -71,14 +74,28 @@ a key to a document, and one with a ticket downloads an installer of Connect, so
 Alloy takes both out of the lines about these two apps (`stage.match` in
 `loki.process "pods"`, `alloy/app/config/config.alloy`).
 
+## Servers outside the LAN
+
+The collector and GlitchTip each have an address of their own in the tailnet. A
+second Service in the app's `helmrelease.yaml` (`service.tailnet`) asks for it
+with `tailscale.com/expose`, and the Tailscale operator makes the device and a
+small proxy pod in `network`. The server that reports has to be in the tailnet
+itself. It needs no subnet route and should accept none: one for its own network
+can cut it off.
+
+This is the way for every server outside the LAN. Give another app such an
+address only when one needs it, with that one port: every device the tailnet's
+policy lets through can use it. To take it away, delete the Service.
+
 ## Sending an app's errors
 
 Sentry protocol, from inside the cluster or the LAN and VPN only. The app's
 Sentry SDK is given the DSN of its project; GlitchTip shows it under Settings,
-Projects. The DSN names one of two addresses:
+Projects. The DSN names one of three addresses:
 
 - in the cluster: `http://<key>@glitchtip.observability.svc.cluster.local:8000/<id>`
 - from the LAN: `https://<key>@glitchtip.<domain>/<id>`
+- from a server elsewhere: `http://<key>@home-ops-glitchtip.<tailnet>:8000/<id>`
 
 The DSNs are kept in the 1Password item `glitchtip-dsns`, a field for each
 project. An app in the cluster reads its own through an ExternalSecret named
