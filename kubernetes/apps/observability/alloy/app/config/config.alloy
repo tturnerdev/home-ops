@@ -157,9 +157,12 @@ loki.process "pods" {
 		}
 	}
 
-	// A level label when the line says so in a form worth trusting
+	// A level label when the line says so in a form worth trusting: a field called
+	// level, or the word at the start, after a time at most. A line of JSON counts
+	// by its field only. It has no spaces for a long way, so "after a time" would
+	// reach any "error" in it, like the one in an address the gateway was asked for.
 	stage.regex {
-		expression = "(?i)(?:\"?level\"?\\s*[=:]\\s*\"?|^\\S*\\s*\\[?)(?P<level>trace|debug|info|warn|warning|error|err|fatal|critical|panic)\\b"
+		expression = "(?i)(?:\"?level\"?\\s*[=:]\\s*\"?|^[^\\s{]*\\s*\\[?)(?P<level>trace|debug|info|warn|warning|error|err|fatal|critical|panic)\\b"
 	}
 
 	// .NET's console has words of its own: "fail: Some.Category[0]"
