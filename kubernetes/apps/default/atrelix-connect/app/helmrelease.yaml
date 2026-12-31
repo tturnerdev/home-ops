@@ -201,15 +201,14 @@ spec:
         # on by default, and the Gateways' BackendTrafficPolicy disables the
         # request and stream-idle timeouts.
         annotations:
-          # UNTIL THE SWITCH (README, "The switch"): no DNS record from either
-          # controller. The name still leads to the hosted service it has
-          # pointed at since 2024, on the LAN as everywhere else, and a UniFi
-          # record would take it away from LAN computers the moment this
-          # route exists. Tests reach the route by address
-          # (curl --resolve). Remove this line at the switch, and give the
-          # route its Homepage tile then (README): a tile now would lead to
-          # the hosted service.
-          external-dns.kubernetes.io/controller: none
+          # Since the switch of 2026-12-31 (README, "The switch") the name
+          # leads here: on the LAN by the UniFi record this route gets, from
+          # the internet by the Cloudflare record that is kept by hand.
+          gethomepage.dev/enabled: "true"
+          gethomepage.dev/group: "Atrelix"
+          gethomepage.dev/name: "Connect"
+          gethomepage.dev/icon: "mdi-remote-desktop"
+          gethomepage.dev/description: "Remote support"
         hostnames:
           - "connect.${SECRET_DOMAIN_2}"
         parentRefs:

@@ -50,22 +50,29 @@ Split horizon, same model as the other `${SECRET_DOMAIN_2}` apps.
 **Portal, `connect.${SECRET_DOMAIN_2}`**
 
 - LAN: unifi-dns publishes the HTTPRoute's host as a CNAME to
-  `external.${SECRET_DOMAIN}`, once the route lets it (*The switch*).
-- WAN: a proxied CNAME in Cloudflare to `<tunnel-id>.cfargotunnel.com`, kept by
-  hand, plus the hostname rule in
-  `../../network/external/cloudflared/configs/config.yaml`.
+  `external.${SECRET_DOMAIN}`.
+- WAN, kept by hand in Cloudflare (no cluster token covers this zone):
+  1. a proxied CNAME to `<tunnel-id>.cfargotunnel.com`, plus the hostname rule
+     in `../../network/external/cloudflared/configs/config.yaml`;
+  2. a redirect rule of the zone for this host alone, plain `http` to `https`.
+     The zone's "Always Use HTTPS" is off, and the tunnel hands every request
+     to the gateway over TLS whatever the visitor used, so the server cannot
+     tell the two apart. The portal has a sign-in.
 
 **Relay, `relay.connect.${SECRET_DOMAIN_2}`**
 
 - LAN: `dnsendpoint.yaml`, an A record to 10.13.38.95.
 - WAN, kept by hand:
-  1. Cloudflare DNS, zone of `${SECRET_DOMAIN_2}`: `A relay.connect → <WAN IP>`,
+  1. Cloudflare DNS, zone of `${SECRET_DOMAIN_2}`: `CNAME relay.connect` to the
+     name that the UniFi gateway's dynamic-DNS entry keeps at the WAN address,
      **DNS only (gray cloud)**. A proxied record carries HTTP only and breaks
      the relay.
-  2. UniFi Network → Port Forwarding: `TCP 8041 → 10.13.38.95:8041`.
+  2. UniFi Network → Port Forwarding: `TCP 8041 → 10.13.38.95:8041`
+     ("Atrelix Connect relay", on the WAN that has the public address).
 
-  If the WAN address changes, the A record has to follow, or no agent outside
-  the LAN finds the relay.
+  The record follows the WAN address by itself for as long as that
+  dynamic-DNS entry works. If it stops, no agent outside the LAN finds the
+  relay.
 
 The relay's name is written into every installer, and an installed agent keeps
 asking for it. Never change `Atrelix__Relay__Host` on a running installation:
@@ -73,41 +80,32 @@ move the DNS record instead.
 
 ## The switch
 
-`connect.${SECRET_DOMAIN_2}` is not a new name: since 2024 it has been a
-DNS-only CNAME to the hosted remote-support service that Connect replaces.
-Until the owner says so, the name keeps leading there for everybody:
+Done on 2026-12-31. `connect.${SECRET_DOMAIN_2}` was not a new name: since
+2024 it had been a DNS-only CNAME to the hosted remote-support service that
+Connect replaces. It only forwarded visitors to that service's own name, and
+none of that service's agents used it. Until the owner's word the route here
+carried `external-dns.kubernetes.io/controller: none`, the public record was
+left alone, and the server was tested by address.
 
-- the route carries `external-dns.kubernetes.io/controller: none`, so unifi-dns
-  makes no LAN record for it (without that line LAN computers would land on
-  the new portal as soon as the route exists);
-- the public record in Cloudflare is left alone.
+What the switch was, in this order:
 
-The server can be tested completely before that, by address:
+1. Cloudflare: the `connect` record became a proxied CNAME to the tunnel, and
+   the redirect rule for plain `http` was added.
+2. UniFi: the port forward for the relay.
+3. Cloudflare: the relay's record.
+4. Here: the `none` line left the route, which got its Homepage tile.
+
+Back, should it ever be needed: the old target stands in the comment of the
+Cloudflare record (put it back as DNS only, and delete the redirect rule);
+put `external-dns.kubernetes.io/controller: none` back on the route; disable
+the port forward and delete the relay's record. The hosted service has a
+name of its own, which the switch did not touch.
+
+To test the route by address, whatever DNS says:
 
 ```sh
 curl --resolve connect.<domain>:443:10.13.38.84 https://connect.<domain>/api/health
 ```
-
-(a browser needs the same in its hosts file), and the relay by its own name,
-which is new.
-
-The switch itself, in this order:
-
-1. Cloudflare: change the `connect` record to a proxied CNAME to
-   `<tunnel-id>.cfargotunnel.com` (the target the other tunnel hostnames of
-   the zone have).
-2. Remove the `external-dns.kubernetes.io/controller: none` line from the
-   route in `app/helmrelease.yaml`, and add the Homepage tile in its place:
-
-   ```yaml
-   gethomepage.dev/enabled: "true"
-   gethomepage.dev/group: "Atrelix"
-   gethomepage.dev/name: "Connect"
-   gethomepage.dev/icon: "mdi-remote-desktop"
-   gethomepage.dev/description: "Remote support"
-   ```
-
-Back: put the old CNAME target back (DNS only) and restore the line.
 
 ## The first start
 
@@ -130,8 +128,7 @@ Once, after the first start:
    kubectl rollout restart -n default deploy/atrelix-connect                       # only if it says 0
    ```
 2. Sign in at the portal as `admin`, change the password, and switch on a
-   one-time password for the account. Until the switch the portal is reached
-   by address (*The switch*).
+   one-time password for the account.
 3. **Copy the instance key off the cluster** (next section) before the first
    agent is installed.
 
@@ -153,8 +150,11 @@ Everything is in the claim, at `/data`:
 | `Toolbox/` | The shared toolbox | The uploaded tools |
 | `Logs/` | The server's log file | History only |
 
-The claim is not backed up by anything in the cluster yet. Until a job
-exists, at least keep the instance key somewhere else:
+Nothing in this app copies the claim. The owner decided on 2026-12-31
+against a backup job of its own (a restore would be files put back by hand,
+not a function of the product) and relies on the backups underneath: the
+cluster's storage and the hypervisor. A copy of the instance key is in the
+owner's password manager since the same day. To take another:
 
 ```sh
 kubectl exec -n default deploy/atrelix-connect -- cat /data/instance-key.pem
