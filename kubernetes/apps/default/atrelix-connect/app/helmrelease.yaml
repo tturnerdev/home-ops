@@ -44,7 +44,7 @@ spec:
               # Digest-pinned; Renovate cannot read the private package, bump
               # by hand (README, "Upgrading").
               repository: ghcr.io/atrelixtech/atrelix-connect
-              tag: sha-9240e83@sha256:72dcf47989c456682fd3ecaa2e75654e808ab64f1938bc7bff70cf11c1df0b76
+              tag: sha-5d00d75@sha256:42e13da416dca082d4bd5d45d050f34d30e231a00579c18140049613ad817134
               pullPolicy: IfNotPresent
             env:
               TZ: America/Los_Angeles
