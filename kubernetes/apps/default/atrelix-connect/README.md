@@ -193,6 +193,11 @@ Set the new tag and digest. Back up first: when a new version starts it adds
 the tables and columns it brings, in place, and there is no way down. A
 database a newer version has written to is not for an older one.
 
+The monitoring stack asks the portal's health and the relay's port once a
+minute (the checks named "Atrelix Connect" in the monitoring repository) and
+alerts after three minutes without an answer. A restart is over well before
+that. Say so to whoever keeps the stack before anything that takes longer.
+
 A restart cuts the sessions in progress and signs nobody out. An agent tries
 again 2 seconds after it lost the relay and waits longer after every attempt
 that fails, up to 30 minutes: after a short restart the agents are back within
