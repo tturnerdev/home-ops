@@ -44,7 +44,7 @@ spec:
               # Digest-pinned; Renovate cannot read the private package, bump
               # by hand (README, "Upgrading").
               repository: ghcr.io/atrelixtech/atrelix-connect
-              tag: sha-5105d40@sha256:babf0fd19c41a571917eaefe368c4853012f774738bdd5050cc9c7b9cc6baaa6
+              tag: sha-9240e83@sha256:72dcf47989c456682fd3ecaa2e75654e808ab64f1938bc7bff70cf11c1df0b76
               pullPolicy: IfNotPresent
             env:
               TZ: America/Los_Angeles
@@ -76,10 +76,6 @@ spec:
               ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
               Atrelix__ReverseProxy__Count: "2"
               Atrelix__ReverseProxy__Networks: "10.42.0.0/16"
-              # Cloudflare takes at most 100 MB in one upload on this plan;
-              # the server's own default (512) would promise more than
-              # arrives.
-              Atrelix__Toolbox__MaxFileMegabytes: "100"
               # What it reports about itself (observability/README.md): logs
               # and metrics to the collector, errors to the tracker. This is
               # the production installation, and the stack's alerts go by
