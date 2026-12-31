@@ -12,7 +12,7 @@ this pod.
 |---|---|---|
 | Server + UI | `Deployment/paperclip-atrelix`, image `ghcr.io/paperclipai/paperclip` (stable channel, digest-pinned) | One replica, `Recreate`. Local adapters (`claude_local`, `codex_local`, `opencode_local`, `gemini_local`) spawn their CLIs, which ship in the image, as child processes in the same container |
 | Postgres | shared CNPG cluster `postgres`, database `paperclip_atrelix` | Role and database created by the `postgres-init` initContainer. Migrations auto-apply at start. Needs `pg_trgm` and `fuzzystrmatch`; both are trusted extensions, so the owning role creates them itself. Covered by the cluster's nightly backup (`postgres-backup` CronJob); Paperclip's own dumps are off (`PAPERCLIP_DB_BACKUP_ENABLED=false`) |
-| Data | `PVC/paperclip-atrelix-data` (20Gi `ceph-block`) at `/paperclip` (= `PAPERCLIP_HOME` = `$HOME`) | Agent workspaces, attachments (`local_disk` storage), run logs, `instances/default/config.json`, CLI state (`~/.claude`, `~/.codex`), pre-upgrade database dumps (`backups/`). **Not backed up** |
+| Data | `PVC/paperclip-atrelix-data` (20Gi `ceph-block`) at `/paperclip` (= `PAPERCLIP_HOME` = `$HOME`) | Agent workspaces, attachments (`local_disk` storage), skills you write or import (in Postgres before 2026.1117.0; bundled skills ship in the image), run logs, `instances/default/config.json`, CLI state (`~/.claude`, `~/.codex`), pre-upgrade database dumps (`backups/`). **Not backed up** |
 | Secrets | `ExternalSecret/paperclip-atrelix` → `paperclip-atrelix-ext-secret` | 1Password items `paperclip-atrelix` (below) and `cloudnative-pg` (superuser, init container only) |
 | Route | `HTTPRoute` on `envoy-internal` (namespace `network`, listener `https`); LAN DNS: unifi-dns A record → envoy-internal; VPN clients resolve it through k8s-gateway | Not on cloudflared. TLS: the secondary-domain wildcard from `cert-manager/tls` |
 
@@ -60,6 +60,12 @@ Hex values keep the password usable verbatim in postgres-init's SQL and in
   loopback, and kubelet sends the pod IP.
 - **Liveness is TCP.** `/api/health` returns 503 while Postgres is unreachable;
   restarting on that would kill in-flight agent runs during a CNPG failover.
+  Since 2026.1117.0 the server also exits by itself if it loses its database
+  lease while agents are working (Postgres unreachable for over 60 seconds);
+  the restarted container then recovers the work.
+- **The MCP endpoint is always on.** Since 2026.1202.0 every instance serves
+  `/mcp/paperclip` and has no setting to turn it off. Each connection needs a
+  signed-in person's consent, and the internal-only route keeps it on the LAN.
 - **Claude subscription tokens.** Through 2026.1012.0 the Claude sign-in ran
   `claude auth login` and stored only the short-lived access token, dropping
   the refresh token, so the connection died when that token expired (runs fail
@@ -89,6 +95,6 @@ Hex values keep the password usable verbatim in postgres-init's SQL and in
         sh -c 'umask 077; mkdir -p /paperclip/backups; cat > /paperclip/backups/paperclip_atrelix-pre-<version>.dump'
   ```
 
-  Bump tag and digest together (stable tags look like `2026.1106.0`; the
+  Bump tag and digest together (stable tags look like `2026.1221.0`; the
   digest is the multi-arch index). Migrations apply on start. A downgrade after
   migrations ran needs that dump restored.
