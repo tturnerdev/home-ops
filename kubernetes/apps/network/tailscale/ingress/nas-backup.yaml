@@ -1,0 +1,39 @@
+---
+# The way from the tailnet to the NAS's own rsync service, which takes backups
+# over SSH. A server outside the house pushes its backups here every night. The
+# operator makes one small proxy pod of this Service and one device in the
+# tailnet, home-ops-nas-backup. Nothing of this runs on the NAS.
+# There is no pod behind the Service: the EndpointSlice below names the NAS,
+# and only its port 22 goes through.
+apiVersion: v1
+kind: Service
+metadata:
+  name: nas-backup
+  annotations:
+    tailscale.com/expose: "true"
+    tailscale.com/hostname: home-ops-nas-backup
+spec:
+  type: ClusterIP
+  ports:
+    - name: ssh
+      port: 22
+      protocol: TCP
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: nas-backup
+  labels:
+    endpointslice.kubernetes.io/managed-by: flux
+    kubernetes.io/service-name: nas-backup
+addressType: IPv4
+endpoints:
+  - addresses:
+      # In cluster-secrets, because this repository is public
+      - ${SECRET_NAS202_IP}
+    conditions:
+      ready: true
+ports:
+  - name: ssh
+    port: 22
+    protocol: TCP
